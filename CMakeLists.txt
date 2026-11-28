@@ -54,14 +54,23 @@ if(WIN32 AND DEFBOX_COPY_VST3)
         VERBATIM)
 endif()
 
-# Release zip: `cmake --build build --config Release --target dist` builds the app and the VST3,
-# then writes dist/DefBox55-<version>-win64/ and its .zip (dist/ is git-ignored).
-set(dist_name "DefBox55-${PROJECT_VERSION}-win64")
+# Release archive: `cmake --build build --config Release --target dist` builds the app and the VST3,
+# then writes dist/DefBox55-<version>-win64/ and its .zip, or on Linux dist/DefBox55-<version>-linux-x64/
+# and its .tar.gz (dist/ is git-ignored).
+if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
+    set(dist_name "DefBox55-${PROJECT_VERSION}-linux-x64")
+    set(dist_archive "${dist_name}.tar.gz")
+    set(dist_tar_args czf "${dist_archive}")
+else()
+    set(dist_name "DefBox55-${PROJECT_VERSION}-win64")
+    set(dist_archive "${dist_name}.zip")
+    set(dist_tar_args cf "${dist_archive}" --format=zip)
+endif()
 set(dist_dir "${CMAKE_SOURCE_DIR}/dist")
 add_custom_target(dist
     # Fails unless --config Release: a Debug zip would carry the release name.
     COMMAND "$<IF:$<CONFIG:Release>,${CMAKE_COMMAND};-E;true,${CMAKE_COMMAND};-E;false>"
-    COMMAND "${CMAKE_COMMAND}" -E rm -rf "${dist_dir}/${dist_name}" "${dist_dir}/${dist_name}.zip"
+    COMMAND "${CMAKE_COMMAND}" -E rm -rf "${dist_dir}/${dist_name}" "${dist_dir}/${dist_archive}"
     COMMAND "${CMAKE_COMMAND}" -E make_directory "${dist_dir}/${dist_name}/docs/images"
     COMMAND "${CMAKE_COMMAND}" -E copy "$<TARGET_FILE:DefBox55_Standalone>" "${dist_dir}/${dist_name}/"
     COMMAND "${CMAKE_COMMAND}" -E copy_directory "$<GENEX_EVAL:$<TARGET_PROPERTY:DefBox55_VST3,JUCE_PLUGIN_ARTEFACT_FILE>>"
@@ -70,7 +79,7 @@ add_custom_target(dist
     COMMAND "${CMAKE_COMMAND}" -E copy_directory "${CMAKE_SOURCE_DIR}/licenses" "${dist_dir}/${dist_name}/licenses"
     COMMAND "${CMAKE_COMMAND}" -E copy "${CMAKE_SOURCE_DIR}/docs/images/panel.png" "${dist_dir}/${dist_name}/docs/images/"
     # dist/ may not exist when the build starts (fresh clone), so only the zip step runs inside it.
-    COMMAND "${CMAKE_COMMAND}" -E chdir "${dist_dir}" "${CMAKE_COMMAND}" -E tar cf "${dist_name}.zip" --format=zip "${dist_name}"
+    COMMAND "${CMAKE_COMMAND}" -E chdir "${dist_dir}" "${CMAKE_COMMAND}" -E tar ${dist_tar_args} "${dist_name}"
     VERBATIM COMMAND_EXPAND_LISTS)
 add_dependencies(dist DefBox55_Standalone DefBox55_VST3)
 
@@ -91,4 +100,8 @@ if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
     # XInput only adds multitouch on Linux, and its headers (libxi-dev) aren't a given.
     target_compile_definitions(DefBox55 PUBLIC JUCE_USE_XINPUT=0)
     target_compile_definitions(processor_smoke PRIVATE JUCE_USE_XINPUT=0)
+    # C++ runtime linked in, so the plugin can't clash with a DAW that bundles an older libstdc++.
+    foreach(t DefBox55_Standalone DefBox55_VST3)
+        target_link_options(${t} PRIVATE -static-libstdc++ -static-libgcc)
+    endforeach()
 endif()

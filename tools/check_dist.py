@@ -1,22 +1,34 @@
-"""Check the release zip made by the `dist` target. Usage (repo root): python -P tools/check_dist.py
+"""Check the release archive made by the `dist` target for the platform this runs on.
 
+Usage (repo root):  Windows: python -P tools/check_dist.py
+                    Linux:   DEFBOX_BUILD=~/defbox55-build python3 tools/check_dist.py
+DEFBOX_BUILD is the build tree the archive was made from (default: build).
 Prints DIST OK and exits 0, or lists what's wrong and exits 1.
 """
 import os
 import re
 import subprocess
 import sys
+import tarfile
 import zipfile
 
+LINUX = sys.platform.startswith("linux")
 version = re.search(r"project\(DefBox55 VERSION (\d+\.\d+\.\d+)", open("CMakeLists.txt", encoding="utf-8").read()).group(1)
-name = f"DefBox55-{version}-win64"
-zpath = os.path.join("dist", name + ".zip")
-expected = {f"{name}/{p}" for p in (
-    "Def Box 55.exe",
-    "Def Box 55.vst3/Contents/x86_64-win/Def Box 55.vst3",
+name = f"DefBox55-{version}-{'linux-x64' if LINUX else 'win64'}"
+apath = os.path.join("dist", name + (".tar.gz" if LINUX else ".zip"))
+build = os.path.expanduser(os.environ.get("DEFBOX_BUILD", "build"))
+if LINUX:
+    app, vst_bin = "Def Box 55", "Def Box 55.vst3/Contents/x86_64-linux/Def Box 55.so"
+    platform_files = (app, vst_bin)
+    # The C++ runtime is linked in (-static-libstdc++), so the plugin can't clash with a DAW's own copy.
+    runtime_libs = (b"libstdc++.so.6",)
+else:
+    app, vst_bin = "Def Box 55.exe", "Def Box 55.vst3/Contents/x86_64-win/Def Box 55.vst3"
+    platform_files = (app, vst_bin, "Def Box 55.vst3/Plugin.ico", "Def Box 55.vst3/desktop.ini")
+    # Static CRT, so it runs without the Visual C++ Redistributable.
+    runtime_libs = (b"vcruntime140.dll", b"vcruntime140_1.dll", b"msvcp140.dll")
+expected = {f"{name}/{p}" for p in platform_files + (
     "Def Box 55.vst3/Contents/Resources/moduleinfo.json",
-    "Def Box 55.vst3/Plugin.ico",
-    "Def Box 55.vst3/desktop.ini",
     "README.md",
     "LICENSE",
     "docs/images/panel.png",
@@ -28,39 +40,43 @@ THIRD_PARTY = ("zlib", "HarfBuzz", "SheenBidi", "LunaSVG", "PlutoVG", "libpng", 
                "FLAC", "libogg", "libvorbis", "Opus", "opusfile", "libopusenc", "VST3 SDK")
 problems = []
 
-if not os.path.exists(zpath):
-    problems.append(f"zip missing: {zpath}")
+if not os.path.exists(apath):
+    problems.append(f"archive missing: {apath}")
 else:
-    with zipfile.ZipFile(zpath) as z:
-        files = {n for n in z.namelist() if not n.endswith("/")}
-        for n in sorted(expected - files):
-            problems.append(f"missing from zip: {n}")
-        for n in sorted(files - expected):
-            problems.append(f"unexpected in zip: {n}")
-        built = os.path.join("build", "DefBox55_artefacts", "Release", "Standalone", "Def Box 55.exe")
-        exe = f"{name}/Def Box 55.exe"
-        if exe in files and open(built, "rb").read() != z.read(exe):
-            problems.append("zipped exe differs from the current Release build")
-        notices = f"{name}/licenses/THIRD-PARTY.txt"
-        if notices in files:
-            text = z.read(notices).decode("utf-8")
-            for pkg in THIRD_PARTY:
-                if f"== {pkg} " not in text:
-                    problems.append(f"THIRD-PARTY.txt has no section for {pkg}")
-        readme = f"{name}/README.md"
-        if readme in files:  # every relative link in the README must work inside the zip too
-            for link in re.findall(r"\]\(([^)#]+)\)", z.read(readme).decode("utf-8")):
-                if not link.startswith("http") and f"{name}/{link}" not in files:
-                    problems.append(f"README link broken inside the zip: {link}")
-        # Both binaries must carry the C++ runtime inside (static CRT), so they run on a PC without
-        # the Visual C++ Redistributable. A dynamic build imports these DLLs by name.
-        for n in (exe, f"{name}/Def Box 55.vst3/Contents/x86_64-win/Def Box 55.vst3"):
-            if n in files:
-                data = z.read(n).lower()
-                for dll in (b"vcruntime140.dll", b"vcruntime140_1.dll", b"msvcp140.dll"):
-                    if dll in data:
-                        problems.append(f"{n.split('/')[-1]} needs {dll.decode()} (install-dependent C++ runtime)")
-if subprocess.run(["git", "check-ignore", "-q", "dist/" + name + ".zip"]).returncode != 0:
+    if LINUX:
+        with tarfile.open(apath) as t:
+            members = {m.name: m for m in t.getmembers() if m.isfile()}
+            contents = {n: t.extractfile(m).read() for n, m in members.items()}
+    else:
+        with zipfile.ZipFile(apath) as z:
+            contents = {n: z.read(n) for n in z.namelist() if not n.endswith("/")}
+    files = set(contents)
+    for n in sorted(expected - files):
+        problems.append(f"missing from archive: {n}")
+    for n in sorted(files - expected):
+        problems.append(f"unexpected in archive: {n}")
+    built = os.path.join(build, "DefBox55_artefacts", "Release", "Standalone", app)
+    if f"{name}/{app}" in files and open(built, "rb").read() != contents[f"{name}/{app}"]:
+        problems.append(f"archived app differs from the current Release build in {build}")
+    notices = f"{name}/licenses/THIRD-PARTY.txt"
+    if notices in files:
+        text = contents[notices].decode("utf-8")
+        for pkg in THIRD_PARTY:
+            if f"== {pkg} " not in text:
+                problems.append(f"THIRD-PARTY.txt has no section for {pkg}")
+    readme = f"{name}/README.md"
+    if readme in files:  # every relative link in the README must work inside the archive too
+        for link in re.findall(r"\]\(([^)#]+)\)", contents[readme].decode("utf-8")):
+            if not link.startswith("http") and f"{name}/{link}" not in files:
+                problems.append(f"README link broken inside the archive: {link}")
+    for n in (f"{name}/{app}", f"{name}/{vst_bin}"):
+        if n in files:
+            data = contents[n].lower()
+            for lib in runtime_libs:
+                if lib in data:
+                    problems.append(f"{n.split('/')[-1]} needs {lib.decode()} (install-dependent C++ runtime)")
+ignored = subprocess.run(["git", "-c", "safe.directory=*", "check-ignore", "-q", apath.replace(os.sep, "/")])
+if ignored.returncode != 0:
     problems.append("dist/ is not git-ignored")
 
 for p in problems:
