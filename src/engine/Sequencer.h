@@ -44,7 +44,8 @@ public:
     bool writeMode() const { return isWriteMode; }
     int currentAddress() const { return rhythm << 5 | (varB ? 1 << 4 : 0) | step; }
 
-    void loadStarterPatterns();
+    void loadStarterPatterns();                 // memory = the starter patterns
+    void fillEmptySlotsWithStarters();          // only rhythm/variation slots with no steps set
     std::string memToHex() const;               // 512 hex characters
     bool memFromHex(const std::string& hex);    // false (memory untouched) on bad input
 

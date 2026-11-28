@@ -534,6 +534,40 @@ TEST(test_beat_light)
     CHECK(!s.beatLight(), "write mode: dark off the beat");
 }
 
+TEST(test_every_rhythm_has_a_pattern)
+{
+    Sequencer s;
+    for (int r = 0; r < 8; ++r) {
+        const int steps = r >= 6 ? 12 : 16;
+        for (int v = 0; v < 2; ++v) {
+            bool drums = false, outOfRange = false;
+            for (int st = 0; st < 16; ++st) {
+                const uint8_t cell = s.mem[r << 5 | v << 4 | st];
+                if (st < steps && (cell & (BD | SD | RS))) drums = true;
+                if (st >= steps && cell) outOfRange = true;
+            }
+            const std::string slot = std::to_string(r + 1) + (v ? "B" : "A");
+            CHECK(drums, "rhythm " + slot + " plays drums, not just the hi-hat");
+            CHECK(!outOfRange, "rhythm " + slot + " has nothing past its last step");
+        }
+    }
+}
+
+TEST(test_fill_empty_slots_keeps_user_patterns)
+{
+    Sequencer fresh;
+    Sequencer s;
+    s.mem.fill(0);
+    s.mem[2 << 5 | 0 << 4 | 5] = RS; // the user's own rhythm 3A: one rim shot
+    s.fillEmptySlotsWithStarters();
+    CHECK(s.mem[2 << 5 | 5] == RS, "user's pattern kept");
+    int userCells = 0;
+    for (int st = 0; st < 16; ++st) userCells += s.mem[2 << 5 | st] != 0;
+    CHECK(userCells == 1, "nothing added to the user's pattern");
+    for (int st = 0; st < 16; ++st)
+        CHECK(s.mem[3 << 5 | st] == fresh.mem[3 << 5 | st], "empty rhythm 4A gets its starter");
+}
+
 TEST(test_mem_hex_roundtrip)
 {
     Sequencer a;

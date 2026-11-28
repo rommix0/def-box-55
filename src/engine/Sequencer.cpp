@@ -106,14 +106,59 @@ bool Sequencer::beatLight() const
     return isRunning && lastFired >= 0 && lastFired % beat == 0;
 }
 
-void Sequencer::loadStarterPatterns()
+namespace {
+// One style per rhythm; B is a busier take on A. Rhythms 7 and 8 are 12-step (triplet feel).
+std::array<uint8_t, 256> starterPatterns()
 {
-    auto set = [this](int r, int v, std::initializer_list<int> steps, Track t) {
-        for (int s : steps) mem[r << 5 | v << 4 | s] |= t;
+    std::array<uint8_t, 256> m {};
+    auto set = [&m](int r, int v, std::initializer_list<int> steps, Track t) {
+        for (int s : steps) m[r << 5 | v << 4 | s] |= t;
     };
-    set(0, 0, {0, 8}, BD);       set(0, 0, {4, 12}, SD);      set(0, 0, {0}, AC);
-    set(0, 1, {0, 8, 10}, BD);   set(0, 1, {4, 12, 15}, SD);  set(0, 1, {0, 8}, AC);
-    set(6, 0, {0, 6}, BD);       set(6, 0, {3, 9}, SD);       set(6, 0, {0}, AC);
+    // 1 Rock
+    set(0, 0, {0, 8}, BD);                       set(0, 0, {4, 12}, SD);          set(0, 0, {0}, AC);
+    set(0, 1, {0, 8, 10}, BD);                   set(0, 1, {4, 12, 15}, SD);      set(0, 1, {0, 8}, AC);
+    // 2 Disco
+    set(1, 0, {0, 4, 8, 12}, BD);                set(1, 0, {4, 12}, SD);          set(1, 0, {4, 12}, AC);
+    set(1, 1, {0, 4, 8, 12}, BD);                set(1, 1, {4, 12, 14, 15}, SD);  set(1, 1, {10}, RS);
+    set(1, 1, {4, 12}, AC);
+    // 3 Funk
+    set(2, 0, {0, 3, 10}, BD);                   set(2, 0, {4, 12}, SD);          set(2, 0, {7}, RS);
+    set(2, 0, {4, 12}, AC);
+    set(2, 1, {0, 3, 6, 10, 11}, BD);            set(2, 1, {4, 9, 12, 15}, SD);   set(2, 1, {4, 12}, AC);
+    // 4 Ballad (half time, cross-stick)
+    set(3, 0, {0, 10}, BD);                      set(3, 0, {8}, RS);              set(3, 0, {0}, AC);
+    set(3, 1, {0, 6, 10}, BD);                   set(3, 1, {8}, SD);              set(3, 1, {14}, RS);
+    set(3, 1, {8}, AC);
+    // 5 Bossa nova (clave on the rim)
+    set(4, 0, {0, 3, 4, 7, 8, 11, 12, 15}, BD);  set(4, 0, {0, 3, 6, 10, 13}, RS); set(4, 0, {0, 8}, AC);
+    set(4, 1, {0, 3, 4, 7, 8, 11, 12, 15}, BD);  set(4, 1, {2, 5, 8, 12, 14}, RS); set(4, 1, {0, 8}, AC);
+    // 6 Reggae (one drop)
+    set(5, 0, {8}, BD);                          set(5, 0, {8}, RS);              set(5, 0, {8}, AC);
+    set(5, 1, {8, 14}, BD);                      set(5, 1, {8}, SD);              set(5, 1, {4, 12}, RS);
+    set(5, 1, {8}, AC);
+    // 7 Shuffle (12 steps)
+    set(6, 0, {0, 6}, BD);                       set(6, 0, {3, 9}, SD);           set(6, 0, {0}, AC);
+    set(6, 1, {0, 5, 6}, BD);                    set(6, 1, {3, 9, 11}, SD);       set(6, 1, {0, 6}, AC);
+    // 8 Slow blues (12 steps)
+    set(7, 0, {0, 7}, BD);                       set(7, 0, {3, 9}, SD);           set(7, 0, {11}, RS);
+    set(7, 0, {0}, AC);
+    set(7, 1, {0, 2, 7}, BD);                    set(7, 1, {3, 9, 10, 11}, SD);   set(7, 1, {0, 9}, AC);
+    return m;
+}
+}
+
+void Sequencer::loadStarterPatterns() { mem = starterPatterns(); }
+
+void Sequencer::fillEmptySlotsWithStarters()
+{
+    const auto starters = starterPatterns();
+    for (int slot = 0; slot < 16; ++slot) {
+        const int base = slot << 4;
+        bool empty = true;
+        for (int st = 0; st < 16; ++st) empty = empty && mem[base + st] == 0;
+        if (empty)
+            for (int st = 0; st < 16; ++st) mem[base + st] = starters[base + st];
+    }
 }
 
 std::string Sequencer::memToHex() const

@@ -267,8 +267,10 @@ The keyboard gets shortcuts: Space = START, Enter = STOP.
 - In write mode, pressing START also plays the selected voice, so the user hears
   what they write.
 - Entering write mode, or changing rhythm or variation, resets the step to 1.
-- Memory starts empty, as RAM would, except for a few simple starter patterns so
-  that pressing START on first launch makes sound.
+- Every rhythm and variation starts with a starter pattern (changed 2026-11-27, by user request: empty
+  slots played only the hi-hat). 1 Rock, 2 Disco, 3 Funk, 4 Ballad, 5 Bossa nova, 6 Reggae,
+  7 Shuffle and 8 Slow blues (7 and 8 are 12-step); B is a busier take on A. Saves from before this change get
+  their empty slots filled on load. Saves made since are marked and keep a slot the user emptied.
 - MIDI note map and the velocity-100 accent threshold as above.
 
 ## Left to the builder

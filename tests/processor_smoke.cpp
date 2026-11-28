@@ -59,6 +59,37 @@ int main()
         renderPeak(q, 1);
         q.requestStart();
         CHECK(renderPeak(q, 2) > 0.05f, "written SD step survives save/restore and plays");
+
+        // A save from before the starter patterns existed: no "starters" marker, rhythm 4 empty.
+        auto old = q.apvts.copyState();
+        old.setProperty("pattern", juce::String::repeatedString("0", 512), nullptr);
+        juce::MemoryBlock oldState;
+        if (auto xml = old.createXml()) juce::AudioProcessor::copyXmlToBinary(*xml, oldState);
+        DefBoxProcessor r;
+        r.setStateInformation(oldState.getData(), (int)oldState.getSize());
+        r.prepareToPlay(44100, 512);
+        r.apvts.getParameter("mode")->setValueNotifyingHost(0.0f);
+        r.apvts.getParameter("rhythm")->setValueNotifyingHost(3.0f / 7.0f);
+        r.apvts.getParameter("hihat")->setValueNotifyingHost(0.0f); // hi-hat off: only stored drums sound
+        renderPeak(r, 1);
+        r.requestStart();
+        CHECK(renderPeak(r, 40) > 0.05f, "old save: empty rhythm 4 is filled with its starter");
+
+        // A current save keeps a slot the user emptied on purpose.
+        juce::MemoryBlock newState;
+        r.getStateInformation(newState);
+        auto tree = juce::ValueTree::fromXml(*juce::AudioProcessor::getXmlFromBinary(newState.getData(), (int)newState.getSize()));
+        CHECK(tree.hasProperty("starters"), "saves are marked as having starter patterns");
+        tree.setProperty("pattern", juce::String::repeatedString("0", 512), nullptr);
+        juce::MemoryBlock cleared;
+        if (auto xml = tree.createXml()) juce::AudioProcessor::copyXmlToBinary(*xml, cleared);
+        DefBoxProcessor s2;
+        s2.setStateInformation(cleared.getData(), (int)cleared.getSize());
+        s2.prepareToPlay(44100, 512);
+        s2.apvts.getParameter("hihat")->setValueNotifyingHost(0.0f);
+        renderPeak(s2, 1);
+        s2.requestStart();
+        CHECK(renderPeak(s2, 40) < 1e-6f, "current save: an emptied rhythm stays empty");
     }
     if (failures) { std::printf("%d FAILURE(S)\n", failures); return 1; }
     std::printf("ALL PASS\n");

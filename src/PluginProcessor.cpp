@@ -95,6 +95,7 @@ void DefBoxProcessor::getStateInformation(juce::MemoryBlock& dest)
     // ponytail: reads the pattern bytes while the audio thread may be writing one; worst case a
     // save catches a half-finished write-mode press. Snapshot through a FIFO if that ever matters.
     state.setProperty("pattern", juce::String(engine.seq.memToHex()), nullptr);
+    state.setProperty("starters", 1, nullptr); // saved after starter patterns existed
     if (auto xml = state.createXml()) copyXmlToBinary(*xml, dest);
 }
 
@@ -105,8 +106,12 @@ void DefBoxProcessor::setStateInformation(const void* data, int size)
     auto state = juce::ValueTree::fromXml(*xml);
     suspendProcessing(true);
     engine.seq.memFromHex(state.getProperty("pattern").toString().toStdString()); // keeps starter patterns on failure
+    // Saves from before every rhythm had a starter pattern: fill the slots they left empty.
+    // Saves made since keep any slot the user emptied on purpose.
+    if (!state.hasProperty("starters")) engine.seq.fillEmptySlotsWithStarters();
     suspendProcessing(false);
     state.removeProperty("pattern", nullptr);
+    state.removeProperty("starters", nullptr);
     apvts.replaceState(state);
 }
 
