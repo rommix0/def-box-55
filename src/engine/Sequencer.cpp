@@ -18,8 +18,7 @@ void Sequencer::setStepPeriodMs(double ms)
     if (isRunning) {
         // Keep the last tick where it was: the next one comes one new period after it,
         // or right away if that moment has already passed.
-        const double sinceLastTick = periodSamples - toNextTick;
-        toNextTick = std::max(0.0, newPeriod - sinceLastTick);
+        nextTickAt = std::max((double)now, lastTickAt + newPeriod);
     }
     periodMs = ms;
     periodSamples = newPeriod;
@@ -53,7 +52,7 @@ void Sequencer::setWriteMode(bool on)
 void Sequencer::start()
 {
     if (isWriteMode) return;
-    if (!isRunning) toNextTick = 0.0;
+    if (!isRunning) nextTickAt = (double)now;
     isRunning = true;
 }
 
@@ -82,19 +81,19 @@ bool Sequencer::writePress(bool hit, Track sound)
 
 int Sequencer::process(int numSamples, StepEvent* out, int maxOut)
 {
-    if (!isRunning) return 0;
     int n = 0;
-    while (toNextTick < numSamples) {
-        const int offset = std::max(0, (int)std::ceil(toNextTick - 1e-9));
+    while (isRunning) {
+        const int offset = std::max(0, (int)std::ceil(nextTickAt - (double)now - 1e-9));
         if (offset >= numSamples) break;
         if (n < maxOut) {
             const bool hat = hatMode == HatMode::Sixteenth || (hatMode == HatMode::Eighth && step % 2 == 0);
             out[n++] = {offset, (uint8_t)(mem[currentAddress()] & 0x0F), hat};
         }
         advance();
-        toNextTick += periodSamples;
+        lastTickAt = std::max(nextTickAt, (double)(now + offset));
+        nextTickAt = lastTickAt + periodSamples;
     }
-    toNextTick -= numSamples;
+    now += numSamples;
     return n;
 }
 

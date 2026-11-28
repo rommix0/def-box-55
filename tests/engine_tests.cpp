@@ -352,6 +352,118 @@ TEST(test_render_wavs)
     CHECK(std::filesystem::exists(dir / "hat.wav"), "renders written");
 }
 
+// ---------------------------------------------------------------- Engine
+#include "Engine.h"
+
+namespace {
+std::vector<float> renderEngine(Engine& e, int n, std::vector<MidiHit> hits = {}, int block = 512)
+{
+    std::vector<float> out(n);
+    std::vector<MidiHit> local;
+    for (int pos = 0; pos < n;) {
+        const int len = std::min(block, n - pos);
+        local.clear();
+        for (auto h : hits) if (h.offset >= pos && h.offset < pos + len) local.push_back({h.offset - pos, h.note, h.velocity});
+        e.process(out.data() + pos, len, local.data(), (int)local.size());
+        pos += len;
+    }
+    return out;
+}
+
+double rms(const std::vector<float>& x)
+{
+    double s = 0;
+    for (float v : x) s += (double)v * v;
+    return std::sqrt(s / std::max<size_t>(1, x.size()));
+}
+
+Engine makeEngine(EngineParams p = {})
+{
+    Engine e;
+    e.prepare(44100);
+    e.setParams(p);
+    return e;
+}
+}
+
+TEST(test_tempo_map)
+{
+    CHECK_NEAR(tempoToPeriodMs(0.0f), 900.0, 0.01, "slowest");
+    CHECK_NEAR(tempoToPeriodMs(1.0f), 45.0, 0.01, "fastest");
+}
+
+TEST(test_accent_gain)
+{
+    EngineParams p; p.volume = 1; p.tone = 1;
+    p.accent = 1;
+    auto e1 = makeEngine(p);
+    const float accented = peakAbs(renderEngine(e1, 4410, {{0, 36, 127}}));
+    p.accent = 0;
+    auto e0 = makeEngine(p);
+    const float flat = peakAbs(renderEngine(e0, 4410, {{0, 36, 127}}));
+    auto e2 = makeEngine(p);
+    const float soft = peakAbs(renderEngine(e2, 4410, {{0, 36, 64}}));
+    CHECK(accented / flat >= 1.8f && accented / flat <= 2.2f, "accent max is about +6 dB, got " + std::to_string(accented / flat));
+    CHECK_NEAR(soft, flat, 0.01 * flat, "accent knob at min: velocity makes no difference");
+}
+
+TEST(test_midi_offset)
+{
+    auto e = makeEngine();
+    auto x = renderEngine(e, 512, {{100, 36, 90}});
+    float before = 0;
+    for (int i = 0; i < 100; ++i) before = std::max(before, std::fabs(x[i]));
+    float after = 0;
+    for (int i = 100; i < 512; ++i) after = std::max(after, std::fabs(x[i]));
+    CHECK(before < 1e-6f, "silent before the note");
+    CHECK(after > 1e-3f, "sound after the note");
+}
+
+TEST(test_tone_cuts_hat)
+{
+    EngineParams p; p.tone = 1;
+    auto bright = makeEngine(p);
+    p.tone = 0;
+    auto dull = makeEngine(p);
+    const double rb = rms(renderEngine(bright, 4410, {{0, 42, 90}}));
+    const double rd = rms(renderEngine(dull, 4410, {{0, 42, 90}}));
+    CHECK(rd < 0.5 * rb, "tone at LOW cuts the hat");
+}
+
+TEST(test_write_then_play)
+{
+    EngineParams p; p.writeMode = true; p.sound = SD;
+    auto e = makeEngine(p);
+    e.seq.mem.fill(0);
+    e.pressStart();
+    auto audition = renderEngine(e, 4410);
+    CHECK(peakAbs(audition) > 1e-3f, "START in write mode plays the sound");
+    CHECK(e.seq.mem[0] & SD, "SD written at rhythm 1A step 1");
+    p.writeMode = false;
+    e.setParams(p);
+    e.pressStart();
+    auto played = renderEngine(e, (int)(tempoToPeriodMs(p.tempo) * 44.1));
+    CHECK(peakAbs(played) > 1e-3f, "plays the written step");
+}
+
+TEST(test_block_size_invariance)
+{
+    EngineParams p; p.rhythm = 0; p.variation = Variation::AB; p.hihat = HatMode::Sixteenth; p.tempo = 0.8f; p.accent = 0.7f;
+    const std::vector<MidiHit> hits = {{1000, 36, 127}, {30000, 42, 50}, {44100, 38, 110}, {70000, 37, 90}};
+    std::vector<std::vector<float>> runs;
+    for (int block : {1, 64, 1023}) {
+        auto e = makeEngine(p);
+        e.pressStart();
+        runs.push_back(renderEngine(e, 88200, hits, block));
+    }
+    for (size_t r = 1; r < runs.size(); ++r) {
+        float maxDiff = 0;
+        for (size_t i = 0; i < runs[0].size(); ++i) maxDiff = std::max(maxDiff, std::fabs(runs[0][i] - runs[r][i]));
+        CHECK(maxDiff < 1e-7f, "block size changes output by " + std::to_string(maxDiff));
+    }
+    CHECK(peakAbs(runs[0]) > 0.1f, "pattern actually played");
+}
+
 int main(int argc, char** argv)
 {
     // engine_tests.exe lives in build/<Config>/; renders go to build/renders.

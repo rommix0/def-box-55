@@ -50,7 +50,8 @@ private:
 
     double sampleRate = 44100.0;
     double periodSamples = 4410.0;
-    double toNextTick = 0.0;              // samples until the next clock tick
+    long long now = 0;                    // samples processed so far
+    double nextTickAt = 0.0, lastTickAt = 0.0; // absolute sample times, so block size never matters
     int rhythm = 0, step = 0;
     bool varB = false, isRunning = false, isWriteMode = false;
     Variation variation = Variation::A;
