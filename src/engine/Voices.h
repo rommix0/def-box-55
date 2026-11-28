@@ -101,7 +101,8 @@ public:
     float core(const Parts& p) const;
     void reset();
 private:
-    OnePoleHP edge; Resonator tone; Biquad hp1, hp2, lp; Decay env; Noise noise;
+    OnePoleHP edge; Resonator tone, body; Biquad hp1, hp2, lp; Decay env; Noise noise;
+    float toneSumGain = 1.0f; // normalises tone + body before mixing with the noise
 };
 
 class Rim : public VoiceBase {
