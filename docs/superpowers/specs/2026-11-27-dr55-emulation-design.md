@@ -283,6 +283,9 @@ The keyboard gets shortcuts: Space = START, Enter = STOP.
     brackets marking the 16-step (1-6) and 12-step (7-8) groups.
   - Knobs have tick scales and red pointers; a line separates Volume/Tempo from Tone/Accent.
   - MODE is the one control printed in orange, as on the unit.
+  - Logo: the user's DEF BOX wordmark (assets/defbox_logo.svg), compiled into the program as
+    binary data and recoloured from its near-black fill to the panel's off-white, with the model
+    number "55" beside it in orange and 10 px of clear space below it before the orange rule.
   - Font: Bahnschrift (DIN-style, ships with Windows 10+). A macOS or VST build should embed an
     OFL-licensed font instead.
 - CLEAR and RESET buttons (added 2026-11-27 by user request; the original had neither):

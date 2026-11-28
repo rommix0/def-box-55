@@ -1,4 +1,5 @@
 #include "PluginEditor.h"
+#include <BinaryData.h>
 
 namespace {
 const juce::Colour kBody { 0xff1b1b1d }, kPanel { 0xff26262a }, kInk { 0xffe9e4d8 }, kDim { 0xff8f8a80 },
@@ -146,6 +147,9 @@ DefBoxEditor::DefBoxEditor(DefBoxProcessor& p)
 {
     setLookAndFeel(&lnf);
 
+    logo = juce::Drawable::createFromImageData(BinaryData::defbox_logo_svg, BinaryData::defbox_logo_svgSize);
+    if (logo != nullptr) logo->replaceColour(juce::Colour(0xff1a1a1a), kInk); // drawn near-black in the file
+
     for (auto* s : { &volume, &tempo, &tone, &accent }) setupKnob(*s);
     volumeAtt = std::make_unique<SA>(p.apvts, "volume", volume);
     tempoAtt = std::make_unique<SA>(p.apvts, "tempo", tempo);
@@ -223,15 +227,15 @@ void DefBoxEditor::paint(juce::Graphics& g)
     g.setColour(kPanel);
     g.fillRoundedRectangle(getLocalBounds().toFloat().reduced(10.0f), 8.0f);
 
-    { // title: bold and slanted, our own mark
-        juce::Graphics::ScopedSaveState save(g);
-        g.addTransform(juce::AffineTransform::shear(-0.2f, 0.0f).translated(9.0f, 0.0f));
-        g.setColour(kInk);
-        g.setFont(juce::Font(juce::FontOptions(kFace, "Bold", 28.0f)));
-        g.drawText("DEF BOX 55", 24, 14, 300, 32, juce::Justification::centredLeft);
-    }
+    // Logo, the model number beside it, then the orange rule with clear space under the logo.
+    const juce::Rectangle<float> logoArea { 24.0f, 12.0f, 196.0f, 24.0f };
+    if (logo != nullptr)
+        logo->drawWithin(g, logoArea, juce::RectanglePlacement::xLeft | juce::RectanglePlacement::yTop, 1.0f);
     g.setColour(kOrange);
-    g.fillRect(24, 48, 132, 3);
+    g.setFont(juce::Font(juce::FontOptions(kFace, "Bold", 22.0f)));
+    g.drawText("55", juce::Rectangle<float>(logoArea.getRight() + 6.0f, logoArea.getY(), 40.0f, logoArea.getHeight()),
+               juce::Justification::centredLeft);
+    g.fillRect(24.0f, logoArea.getBottom() + 10.0f, 244.0f, 2.0f); // 10 px of padding below the logo
 
     // Section dividers.
     g.setColour(kDim.withAlpha(0.35f));

@@ -1,6 +1,7 @@
 // Smoke test for the JUCE processor: parameters, START/STOP requests, MIDI and saved state.
 // Prints ALL PASS and exits 0, or lists failures and exits 1.
 #include "../src/PluginProcessor.h"
+#include <BinaryData.h>
 #include <cstdio>
 
 static int failures = 0;
@@ -23,6 +24,14 @@ static float renderPeak(DefBoxProcessor& p, int blocks, juce::MidiBuffer midi = 
 int main()
 {
     juce::ScopedJuceInitialiser_GUI juceInit;
+    {
+        auto logo = juce::Drawable::createFromImageData(BinaryData::defbox_logo_svg, BinaryData::defbox_logo_svgSize);
+        CHECK(logo != nullptr, "embedded logo loads");
+        if (logo != nullptr) {
+            const auto b = logo->getDrawableBounds();
+            CHECK(b.getWidth() > 7.0f * b.getHeight(), "logo is the wide DEF BOX wordmark");
+        }
+    }
     {
         DefBoxProcessor p;
         p.prepareToPlay(44100, 512);

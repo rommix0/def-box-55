@@ -20,6 +20,9 @@ add_executable(engine_tests tests/engine_tests.cpp)
 target_link_libraries(engine_tests PRIVATE defbox_engine)
 set_target_properties(engine_tests PROPERTIES RUNTIME_OUTPUT_DIRECTORY ${CMAKE_BINARY_DIR})
 
+# Panel artwork compiled into the program (BinaryData::defbox_logo_svg).
+juce_add_binary_data(DefBoxAssets SOURCES assets/defbox_logo.svg)
+
 juce_add_plugin(DefBox55
     COMPANY_NAME "Def"
     PRODUCT_NAME "Def Box 55"
@@ -33,12 +36,12 @@ juce_add_plugin(DefBox55
 target_sources(DefBox55 PRIVATE src/PluginProcessor.cpp src/PluginEditor.cpp)
 target_compile_definitions(DefBox55 PUBLIC JUCE_WEB_BROWSER=0 JUCE_USE_CURL=0 JUCE_VST3_CAN_REPLACE_VST2=0)
 target_link_libraries(DefBox55
-    PRIVATE juce::juce_audio_utils defbox_engine
+    PRIVATE juce::juce_audio_utils defbox_engine DefBoxAssets
     PUBLIC juce::juce_recommended_config_flags juce::juce_recommended_warning_flags)
 
 # Smoke test of the real processor (parameters, START/STOP, MIDI, saved state) without audio hardware.
 juce_add_console_app(processor_smoke PRODUCT_NAME "processor_smoke")
 target_sources(processor_smoke PRIVATE tests/processor_smoke.cpp src/PluginProcessor.cpp src/PluginEditor.cpp)
 target_compile_definitions(processor_smoke PRIVATE JUCE_WEB_BROWSER=0 JUCE_USE_CURL=0)
-target_link_libraries(processor_smoke PRIVATE juce::juce_audio_utils defbox_engine
+target_link_libraries(processor_smoke PRIVATE juce::juce_audio_utils defbox_engine DefBoxAssets
     PUBLIC juce::juce_recommended_config_flags)

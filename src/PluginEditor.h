@@ -58,6 +58,7 @@ private:
     juce::TextButton clearButton { "CLEAR" }, resetButton { "RESET" };
     void confirmPatternAction(bool reset);
 
+    std::unique_ptr<juce::Drawable> logo; // embedded assets/defbox_logo.svg, recoloured for the dark panel
     bool ledOn = false;
     juce::Rectangle<int> ledArea { 252, 104, 16, 16 };
 
