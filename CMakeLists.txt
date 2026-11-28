@@ -6,6 +6,10 @@ set(CMAKE_CXX_STANDARD_REQUIRED ON)
 # Static C++ runtime: the app and the plugin run on PCs without the Visual C++ Redistributable.
 set(CMAKE_MSVC_RUNTIME_LIBRARY "MultiThreaded$<$<CONFIG:Debug>:Debug>")
 
+# Copying into C:\Program Files\Common Files\VST3 needs write access there (usually admin).
+# Configure with -DDEFBOX_COPY_VST3=OFF to only build into build/.
+option(DEFBOX_COPY_VST3 "Copy the VST3 into the system VST3 folder after each build" ON)
+
 include(FetchContent)
 FetchContent_Declare(JUCE
     GIT_REPOSITORY https://github.com/juce-framework/JUCE.git
@@ -37,12 +41,12 @@ juce_add_plugin(DefBox55
     IS_SYNTH TRUE
     NEEDS_MIDI_INPUT TRUE
     VST3_CATEGORIES Instrument Drum
-    COPY_PLUGIN_AFTER_BUILD TRUE
+    COPY_PLUGIN_AFTER_BUILD ${DEFBOX_COPY_VST3}
     FORMATS Standalone VST3)
 
 # JUCE's copy into the system VST3 folder drops the System flag that makes Explorer read the
 # bundle's desktop.ini, so the installed plugin would show a plain folder. Set it again.
-if(WIN32)
+if(WIN32 AND DEFBOX_COPY_VST3)
     get_target_property(vst3_copy_dir DefBox55_VST3 JUCE_PLUGIN_COPY_DIR)
     add_custom_command(TARGET DefBox55_VST3 POST_BUILD
         COMMAND attrib +s "$<GENEX_EVAL:${vst3_copy_dir}>/Def Box 55.vst3/desktop.ini"

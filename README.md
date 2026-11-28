@@ -105,7 +105,9 @@ cmake --build build --config Release --target DefBox55_Standalone DefBox55_VST3
 ```
 
 - The standalone app ends up in `build/DefBox55_artefacts/Release/Standalone/`.
-- The VST3 is also copied to `C:\Program Files\Common Files\VST3`.
+- The VST3 is also copied to `C:\Program Files\Common Files\VST3`. That needs write access to the
+  folder, usually admin. Without it, add `-DDEFBOX_COPY_VST3=OFF` to the first command. The VST3
+  then stays in `build/DefBox55_artefacts/Release/VST3/`.
 
 To make a release zip, run:
 
