@@ -296,7 +296,7 @@ The keyboard gets shortcuts: Space = START, Enter = STOP.
     owner until it is made public.
   - Font: D-DIN (Datto, SIL OFL 1.1), compiled into the program so every OS shows the same panel.
     Bold for labels, Regular for small print. It replaced Bahnschrift (Windows-only), chosen by the
-    user over Barlow on 2026-11-27 for its closer DIN look. Files and licence: `assets/fonts/`.
+    user over Barlow on 2026-11-27 for its closer DIN look. Font files: `assets/fonts/`; licence: `licenses/D-DIN-OFL.txt`.
   - App icon: the panel as a face (orange brow, two knob eyes, red LED mouth), chosen by the user on
     2026-11-27. `assets/icon.svg` makes 48/256 px, the bolder `assets/icon_small.svg` 16/32 px.
     See `2026-11-27-app-icon-design.md`; `tools/check_icon.py` checks the build.

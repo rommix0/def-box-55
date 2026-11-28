@@ -38,7 +38,7 @@ step writing. It adds MIDI, DAW sync and separate outputs.
 | MODE | PLAY runs patterns. WRITE edits them. |
 | SOUND | The track to write in WRITE mode: BD, SD, RS or AC (accent). |
 | SEQUENCER | INT, HOST or OFF. See [In a DAW](#in-a-daw). |
-| START / STOP | Start and stop the sequencer, or in WRITE mode write a hit or a rest. Keys: **Space** = START, **Enter** = STOP. |
+| START / STOP | Start and stop the sequencer, or in WRITE mode write a hit or a rest. Keys: **Space** = START, **Enter** = STOP. In PLAY they're dimmed and do nothing when the DAW drives the sequencer (HOST) or it's switched off (OFF). |
 | CLEAR / RESET | After a confirmation, empty the selected rhythm's pattern, or restore its starter pattern. With VARIATION on AB this affects both A and B. |
 | OUTPUTS | Per voice: MAIN (the main mix) or OWN (its own output). |
 
@@ -48,7 +48,7 @@ step writing. It adds MIDI, DAW sync and separate outputs.
 2. Set MODE to WRITE. The sequencer stops and goes back to step 1.
 3. Pick a track with SOUND.
 4. Press START to write a hit on that track at the current step, or STOP to write a rest. Either
-   way the step moves on by one. START also plays the sound, so you hear what you write. The
+   way the step moves on by one. START also plays the sound (except for AC), so you hear what you write. The
    other tracks at that step are left as they were.
 5. Go round again with another SOUND to add more tracks. Set MODE back to PLAY to hear the
    result.
@@ -69,14 +69,15 @@ WRITE mode works in all three.
 
 ### MIDI notes
 
-| Note | Voice |
-|---|---|
-| 36 (C1) | Bass drum |
-| 37 (C#1) | Rim shot |
-| 38 (D1) | Snare |
-| 42 (F#1) | Hi-hat |
+| Note number | Name (middle C = C3, most DAWs) | Name in FL Studio (middle C = C5) | Voice |
+|---|---|---|---|
+| 36 | C1 | C3 | Bass drum |
+| 37 | C#1 | C#3 | Rim shot |
+| 38 | D1 | D3 | Snare |
+| 42 | F#1 | F#3 | Hi-hat |
 
-A velocity of 100 or more also triggers the accent. Other notes are ignored.
+These are the General MIDI drum notes, so a standard drum map lines up. A velocity of 100 or more
+also triggers the accent. Other notes are ignored.
 
 ### Outputs
 
@@ -130,7 +131,8 @@ python -P tools/check_dist.py
 - `engine_tests` covers the sequencer, voice levels, pitches and decays against the service
   manual's specs, and host sync.
 - `processor_smoke` runs the real plugin with a fake DAW transport.
-- The Python checks need Pillow. `check_dist.py` checks the zip made by the `dist` target.
+- `check_icon.py` needs Pillow. `check_dist.py` checks the zip made by the `dist` target. The
+  `dist` target only runs with `--config Release`.
 - `tools/compare.py` and `tools/voicefit.py` compare and fit the voice models against reference
   recordings. Those recordings aren't included.
 
@@ -141,7 +143,11 @@ python -P tools/check_dist.py
   https://github.com/rommix0/def-box-55
 - Built with [JUCE](https://juce.com), used under its AGPLv3 licence.
 - Panel font: **D-DIN** by Datto, under the SIL Open Font License 1.1
-  ([assets/fonts/OFL-D-DIN.txt](assets/fonts/OFL-D-DIN.txt)).
+  ([licenses/D-DIN-OFL.txt](licenses/D-DIN-OFL.txt)).
+- JUCE compiles in third-party code, including zlib, HarfBuzz, SheenBidi, LunaSVG, PlutoVG, libpng,
+  the IJG JPEG library, libwebp, FLAC, Ogg Vorbis, Opus and the VST3 SDK. Their licences and notices
+  are in [licenses/THIRD-PARTY.txt](licenses/THIRD-PARTY.txt), which `tools/third_party_notices.py`
+  regenerates when the JUCE version changes.
 
 Def Box 55 is an independent project. It is not affiliated with or endorsed by Roland Corporation.
 Boss and DR-55 are trademarks of Roland Corporation.

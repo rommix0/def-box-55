@@ -28,7 +28,7 @@ set_target_properties(engine_tests PROPERTIES RUNTIME_OUTPUT_DIRECTORY ${CMAKE_B
 
 # Panel artwork compiled into the program (BinaryData::defbox_logo_svg).
 juce_add_binary_data(DefBoxAssets SOURCES assets/defbox_logo.svg assets/myrtle_decal.svg
-    assets/fonts/D-DIN.ttf assets/fonts/D-DIN-Bold.ttf) # D-DIN: SIL OFL 1.1, see assets/fonts/OFL-D-DIN.txt
+    assets/fonts/D-DIN.ttf assets/fonts/D-DIN-Bold.ttf) # D-DIN: SIL OFL 1.1, see licenses/D-DIN-OFL.txt
 
 juce_add_plugin(DefBox55
     COMPANY_NAME "rommix0"
@@ -59,16 +59,19 @@ endif()
 set(dist_name "DefBox55-${PROJECT_VERSION}-win64")
 set(dist_dir "${CMAKE_SOURCE_DIR}/dist")
 add_custom_target(dist
+    # Fails unless --config Release: a Debug zip would carry the release name.
+    COMMAND "$<IF:$<CONFIG:Release>,${CMAKE_COMMAND};-E;true,${CMAKE_COMMAND};-E;false>"
     COMMAND "${CMAKE_COMMAND}" -E rm -rf "${dist_dir}/${dist_name}" "${dist_dir}/${dist_name}.zip"
-    COMMAND "${CMAKE_COMMAND}" -E make_directory "${dist_dir}/${dist_name}/licenses"
+    COMMAND "${CMAKE_COMMAND}" -E make_directory "${dist_dir}/${dist_name}/docs/images"
     COMMAND "${CMAKE_COMMAND}" -E copy "$<TARGET_FILE:DefBox55_Standalone>" "${dist_dir}/${dist_name}/"
     COMMAND "${CMAKE_COMMAND}" -E copy_directory "$<GENEX_EVAL:$<TARGET_PROPERTY:DefBox55_VST3,JUCE_PLUGIN_ARTEFACT_FILE>>"
             "${dist_dir}/${dist_name}/Def Box 55.vst3"
     COMMAND "${CMAKE_COMMAND}" -E copy "${CMAKE_SOURCE_DIR}/README.md" "${CMAKE_SOURCE_DIR}/LICENSE" "${dist_dir}/${dist_name}/"
-    COMMAND "${CMAKE_COMMAND}" -E copy "${CMAKE_SOURCE_DIR}/assets/fonts/OFL-D-DIN.txt" "${dist_dir}/${dist_name}/licenses/D-DIN-OFL.txt"
+    COMMAND "${CMAKE_COMMAND}" -E copy_directory "${CMAKE_SOURCE_DIR}/licenses" "${dist_dir}/${dist_name}/licenses"
+    COMMAND "${CMAKE_COMMAND}" -E copy "${CMAKE_SOURCE_DIR}/docs/images/panel.png" "${dist_dir}/${dist_name}/docs/images/"
     # dist/ may not exist when the build starts (fresh clone), so only the zip step runs inside it.
     COMMAND "${CMAKE_COMMAND}" -E chdir "${dist_dir}" "${CMAKE_COMMAND}" -E tar cf "${dist_name}.zip" --format=zip "${dist_name}"
-    VERBATIM)
+    VERBATIM COMMAND_EXPAND_LISTS)
 add_dependencies(dist DefBox55_Standalone DefBox55_VST3)
 
 target_sources(DefBox55 PRIVATE src/PluginProcessor.cpp src/PluginEditor.cpp)

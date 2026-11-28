@@ -19,8 +19,13 @@ expected = {f"{name}/{p}" for p in (
     "Def Box 55.vst3/desktop.ini",
     "README.md",
     "LICENSE",
+    "docs/images/panel.png",
     "licenses/D-DIN-OFL.txt",
+    "licenses/THIRD-PARTY.txt",
 )}
+# Third-party code JUCE compiles into the app and plugin (see tools/third_party_notices.py).
+THIRD_PARTY = ("zlib", "HarfBuzz", "SheenBidi", "LunaSVG", "PlutoVG", "libpng", "jpeglib", "libwebp",
+               "FLAC", "libogg", "libvorbis", "Opus", "opusfile", "libopusenc", "VST3 SDK")
 problems = []
 
 if not os.path.exists(zpath):
@@ -36,6 +41,17 @@ else:
         exe = f"{name}/Def Box 55.exe"
         if exe in files and open(built, "rb").read() != z.read(exe):
             problems.append("zipped exe differs from the current Release build")
+        notices = f"{name}/licenses/THIRD-PARTY.txt"
+        if notices in files:
+            text = z.read(notices).decode("utf-8")
+            for pkg in THIRD_PARTY:
+                if f"== {pkg} " not in text:
+                    problems.append(f"THIRD-PARTY.txt has no section for {pkg}")
+        readme = f"{name}/README.md"
+        if readme in files:  # every relative link in the README must work inside the zip too
+            for link in re.findall(r"\]\(([^)#]+)\)", z.read(readme).decode("utf-8")):
+                if not link.startswith("http") and f"{name}/{link}" not in files:
+                    problems.append(f"README link broken inside the zip: {link}")
         # Both binaries must carry the C++ runtime inside (static CRT), so they run on a PC without
         # the Visual C++ Redistributable. A dynamic build imports these DLLs by name.
         for n in (exe, f"{name}/Def Box 55.vst3/Contents/x86_64-win/Def Box 55.vst3"):
