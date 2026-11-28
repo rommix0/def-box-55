@@ -156,10 +156,19 @@ def rim(p):
     return soft(ring + cmix * click, 0.7) + thump(th, thHz)
 
 
+def charged_env(atk_ms, tau_ms, gate):
+    """VCA that charges while the 10 ms trigger pulse is high, then decays (the hat's Q12)."""
+    n = int(0.010 * SR)
+    e = np.empty(N)
+    e[:n] = 1 - np.exp(-t[:n] / (atk_ms * 1e-3))
+    e[n:] = e[n - 1] * np.exp(-(t[n:] - t[n - 1]) / (tau_ms * 1e-3))
+    return np.maximum(0.0, (e - gate) / (1 - gate))
+
+
 def hat(p):
-    f, q, tau, gate, th, thHz = p
+    f, q, tau, gate, atk, th, thHz = p
     x = biquad(biquad(NOISE, "bp", f, q), "bp", f, q)
-    return soft(x * gated_env(tau, gate), 0.7) + thump(th, thHz)
+    return soft(x * charged_env(atk, tau, gate), 0.7) + thump(th, thHz)
 
 
 VOICES = {
@@ -170,7 +179,7 @@ VOICES = {
     "snare5": (snare5, [318.6, 6.755, 1.423, 444.3, 0.234, 1.408e+04, 97, 0.3639, 0.3478, 190.3, 20.82, 340, 21.78, 0.04913, 1.628, 4.07, 865.7, 1.358, 0.08268, 0.2328]),
     "rim2": (rim2, [1350, 3.224, 1.158, 1.634, 339.9, 0.016, 5.252, 353, 4.073, 0.04463, 0.5, 3000]),
     "rim": (rim, [1358, 2.3, 0.6, 1.6, 480, 0.07, 22, 315, 8, 0.1]),
-    "hat": (hat, [8413, 3, 21.7, 0.05, 0.02, 60]),
+    "hat": (hat, [8720.8, 1.5867, 22.690, 0.064220, 2.6215, 0.0805, 34.78]),  # shipped (version C)
 }
 
 

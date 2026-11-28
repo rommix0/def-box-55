@@ -41,8 +41,9 @@ constexpr double darkenHz = 6000.0;
 constexpr float levelTrimDb = -3.0f;
 }
 namespace hat {
-constexpr double hz = 8379.0, q = 1.722, tauMs = 40.53, thumpHz = 34.78;
-constexpr float gate = 0.2129f, thumpMix = 0.0805f, drive = 0.7f;
+// Version C, chosen by ear: VCA charges over the 10 ms pulse (peak ~7.4 ms, recording 7.9).
+constexpr double hz = 8720.8, q = 1.5867, tauMs = 22.690, attackMs = 2.6215, thumpHz = 34.78;
+constexpr float gate = 0.064220f, thumpMix = 0.0805f, drive = 0.7f;
 }
 
 int pulseSamples(double sr) { return (int)std::lround(kPulseMs * 0.001 * sr); }
@@ -246,7 +247,8 @@ void Rim::reset()
     edge.reset(); edgeLp.reset(); ring.reset(); body.reset(); clickHp.reset(); darken.reset(); thump.reset();
 }
 
-// Hi-hat: noise rings the 45 mH / 0.0068 uF tank (Q7) near 8.4 kHz, gated decay (Q12). -----
+// Hi-hat: noise rings the 45 mH / 0.0068 uF tank (Q7) near 8.7 kHz. The Q12 VCA charges while
+// the trigger pulse is high, then decays and gates off. -----
 void HiHat::prepare(double sr)
 {
     pulseLen = pulseSamples(sr);
@@ -254,13 +256,16 @@ void HiHat::prepare(double sr)
     bp1.bandpass(sr, hat::hz, hat::q);
     bp2.bandpass(sr, hat::hz, hat::q);
     env.set(sr, hat::tauMs, hat::gate);
+    chargeK = (float)std::exp(-1.0 / (hat::attackMs * 0.001 * sr));
     thump.set(sr, hat::thumpHz);
     calibrate(*this, sr);
 }
 VoiceBase::Parts HiHat::parts()
 {
     const float p = pulse();
-    return { thump.process(p), bp2.process(bp1.process(noise.next())) * env.process(), 0.0f, 0.0f };
+    const float e = env.out();
+    env.v = pulseLeft > 0 ? 1.0f - chargeK * (1.0f - env.v) : env.v * env.k; // charge, then decay
+    return { thump.process(p), bp2.process(bp1.process(noise.next())) * e, 0.0f, 0.0f };
 }
 float HiHat::core(const Parts& p) const { return partGain[1] * p[1]; }
 void HiHat::reset() { pulseLeft = 0; env.v = 0; noise = Noise {}; bp1.reset(); bp2.reset(); thump.reset(); }

@@ -599,6 +599,25 @@ TEST(test_rim_attack_not_too_sharp)
     CHECK(ms >= 0.6 && ms <= 1.5, "rim reaches its peak in 0.6-1.5 ms");
 }
 
+// The recording's hat swells for about 4 ms and peaks near 8 ms: its VCA charges while the 10 ms
+// trigger pulse is high and only decays after it. The old hat started at full level (peak 2 ms).
+TEST(test_hat_attack_swells)
+{
+    for (double sr : { 44100.0, 96000.0 }) {
+        HiHat v;
+        auto x = renderHit(v, sr, (int)(0.05 * sr));
+        const int on = onsetIndex(x), w = (int)(0.002 * sr);
+        auto rms = [&](int k) { double s = 0; for (int i = 0; i < w; ++i) s += x[on + k * w + i] * x[on + k * w + i]; return std::sqrt(s / w); };
+        double best = 0; for (int k = 0; k < 10; ++k) best = std::max(best, rms(k));
+        int peakAt = on;
+        for (int i = on; i < on + (int)(0.03 * sr); ++i) if (std::fabs(x[i]) > std::fabs(x[peakAt])) peakAt = i;
+        const double ms = (peakAt - on) * 1000.0 / sr, firstDb = 20 * std::log10(rms(0) / best);
+        std::printf("     hat @%.0f: onset to peak %.1f ms (recording 7.9), first 2 ms %.1f dB under the loudest\n", sr, ms, firstDb);
+        CHECK(ms >= 4.0 && ms <= 12.0, "hat peaks 4-12 ms after onset");
+        CHECK(firstDb <= -3.0, "hat's first 2 ms are at least 3 dB under its loudest 2 ms");
+    }
+}
+
 template <class V> double peakToPeak()
 {
     V v;

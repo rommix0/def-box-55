@@ -44,9 +44,10 @@ struct OnePoleLP {
 struct Decay {
     float k = 0, v = 0, gate = 0;
     void set(double sr, double tauMs, float gateLevel = 0.0f);
+    float out() const { return gate > 0.0f ? (v > gate ? (v - gate) / (1.0f - gate) : 0.0f) : v; }
     float process()
     {
-        const float o = gate > 0.0f ? (v > gate ? (v - gate) / (1.0f - gate) : 0.0f) : v;
+        const float o = out();
         v *= k;
         return o;
     }
@@ -120,13 +121,14 @@ private:
 class HiHat : public VoiceBase {
 public:
     void prepare(double sr);
-    void trigger() { pulseLeft = pulseLen; env.v = 1.0f; }
+    void trigger() { pulseLeft = pulseLen; } // the VCA charges from wherever it is
     float next() { const auto p = parts(); return finish(core(p), p[0]); }
     Parts parts();
     float core(const Parts& p) const;
     void reset();
 private:
     Biquad bp1, bp2; Decay env; Noise noise;
+    float chargeK = 0; // per-sample charge factor while the trigger pulse is high
 };
 
 } // namespace defbox

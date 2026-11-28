@@ -323,5 +323,9 @@ the starting point.
   - Open question: whether the accent boost, Tone and Volume apply to the separate outputs too,
     or only to the main mix.
 
-Open item found while tuning: the hi-hat peaks about 2 ms after onset; the recording's peaks at
-about 8 ms.
+Hi-hat attack (fixed 2026-11-27, chosen by ear from A/B/C): the old hat peaked 2 ms after
+onset, the recording's near 8 ms. The recording swells for about 4 ms and holds until about
+14 ms, so the Q12 VCA now charges (2.6 ms time constant) while the 10 ms trigger pulse is high,
+and decays only after it. The user picked version C, refitted with the attack: 8.72 kHz (+4%,
+brighter, centroid 9.2 kHz vs the recording's 10.2), Q 1.59, decay 22.7 ms, gate 0.064. Peak at
+7.4 ms; -20/-40 dB 51.1/66.9 ms vs 49.9/68.1. Version B kept the old pitch and tone.
