@@ -86,3 +86,9 @@ target_sources(processor_smoke PRIVATE tests/processor_smoke.cpp src/PluginProce
 target_compile_definitions(processor_smoke PRIVATE JUCE_WEB_BROWSER=0 JUCE_USE_CURL=0)
 target_link_libraries(processor_smoke PRIVATE juce::juce_audio_utils defbox_engine DefBoxAssets
     PUBLIC juce::juce_recommended_config_flags)
+
+if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
+    # XInput only adds multitouch on Linux, and its headers (libxi-dev) aren't a given.
+    target_compile_definitions(DefBox55 PUBLIC JUCE_USE_XINPUT=0)
+    target_compile_definitions(processor_smoke PRIVATE JUCE_USE_XINPUT=0)
+endif()
