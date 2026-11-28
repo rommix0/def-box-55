@@ -1,6 +1,7 @@
 // Def Box 55 engine tests. Plain C++: prints ALL PASS and exits 0, or lists failures and exits 1.
 // Usage: engine_tests [name-filter]
 #include <algorithm>
+#include <array>
 #include <cmath>
 #include <cstdio>
 #include <cstring>
@@ -658,6 +659,196 @@ TEST(test_block_size_invariance)
         CHECK(maxDiff < 1e-7f, "block size changes output by " + std::to_string(maxDiff));
     }
     CHECK(peakAbs(runs[0]) > 0.1f, "pattern actually played");
+}
+
+// ---------------------------------------------------------------- SEQUENCER modes and outputs
+namespace {
+struct Routed { std::vector<float> main; std::vector<float> own[4]; };
+
+// Renders with per-voice output buffers (hasOwn[i] false = that output not enabled -> nullptr)
+// and, when host is given, a host transport that advances with the audio.
+struct HostRun { bool valid = true, playing = true; double ppq0 = 0.0, bpm = 120.0; };
+Routed renderRouted(Engine& e, int n, std::vector<MidiHit> hits = {}, const HostRun* host = nullptr,
+                    std::array<bool, 4> hasOwn = { true, true, true, true }, int block = 512, double sr = 48000.0)
+{
+    Routed r;
+    r.main.assign(n, 0.0f);
+    for (int i = 0; i < 4; ++i) r.own[i].assign(n, 0.0f);
+    std::vector<MidiHit> local;
+    for (int pos = 0; pos < n;) {
+        const int len = std::min(block, n - pos);
+        local.clear();
+        for (auto h : hits) if (h.offset >= pos && h.offset < pos + len) local.push_back({h.offset - pos, h.note, h.velocity});
+        float* own[4];
+        for (int i = 0; i < 4; ++i) own[i] = hasOwn[i] ? r.own[i].data() + pos : nullptr;
+        HostTime ht {};
+        if (host) ht = { host->valid, host->playing, host->ppq0 + pos * host->bpm / 60.0 / sr, host->bpm };
+        e.process(r.main.data() + pos, own, len, local.data(), (int)local.size(), host ? &ht : nullptr);
+        pos += len;
+    }
+    return r;
+}
+
+Engine routedEngine(EngineParams p, double sr = 48000.0)
+{
+    Engine e;
+    e.prepare(sr);
+    e.setParams(p);
+    return e;
+}
+
+float peakRange(const std::vector<float>& x, size_t a, size_t b)
+{
+    float pk = 0;
+    for (size_t i = a; i < std::min(b, x.size()); ++i) pk = std::max(pk, std::fabs(x[i]));
+    return pk;
+}
+}
+
+TEST(test_routing_own_voice_leaves_main)
+{
+    EngineParams p; p.own[VSD] = true;
+    auto e = routedEngine(p);
+    auto r = renderRouted(e, 4800, {{0, 38, 90}});
+    CHECK(peakAbs(r.main) < 1e-6f, "snare on its own output is not on main");
+    CHECK(peakAbs(r.own[VSD]) > 0.05f, "snare plays on its own output");
+    auto e2 = routedEngine(p);
+    auto k = renderRouted(e2, 4800, {{0, 36, 90}});
+    CHECK(peakAbs(k.main) > 0.05f && peakAbs(k.own[VBD]) < 1e-6f, "kick stays on main");
+}
+
+TEST(test_routing_falls_back_without_output)
+{
+    EngineParams p; p.own[VSD] = true;
+    auto e = routedEngine(p);
+    auto r = renderRouted(e, 4800, {{0, 38, 90}}, nullptr, { true, false, true, true });
+    CHECK(peakAbs(r.main) > 0.05f, "snare falls back to main when its output isn't enabled");
+}
+
+TEST(test_routing_accent_on_own)
+{
+    EngineParams p; p.own[VSD] = true; p.accent = 1.0f; p.volume = 1.0f;
+    auto hard = routedEngine(p);
+    auto soft = routedEngine(p);
+    const float a = peakAbs(renderRouted(hard, 4800, {{0, 38, 127}}).own[VSD]);
+    const float b = peakAbs(renderRouted(soft, 4800, {{0, 38, 64}}).own[VSD]);
+    CHECK(a / b >= 1.8f && a / b <= 2.2f, "accent boosts the snare on its own output, ratio " + std::to_string(a / b));
+}
+
+TEST(test_routing_switch_while_ringing)
+{
+    EngineParams p; p.own[VSD] = true;
+    auto e = routedEngine(p);
+    auto first = renderRouted(e, 100, {{0, 38, 127}}, nullptr, { true, true, true, true }, 100);
+    p.own[VSD] = false;
+    e.setParams(p);
+    auto rest = renderRouted(e, 4800, {}, nullptr, { true, true, true, true }, 512);
+    bool finite = true;
+    for (float v : rest.main) finite = finite && std::isfinite(v);
+    CHECK(finite && peakAbs(rest.main) <= 1.0f, "main stays finite and in range after the switch");
+    CHECK(peakRange(rest.own[VSD], 512, rest.own[VSD].size()) < 1e-6f, "own output silent from the next block");
+    CHECK(peakAbs(first.own[VSD]) > 0.05f, "snare was on its own output before the switch");
+}
+
+TEST(test_seqmode_off_ignores_start_midi_plays)
+{
+    EngineParams p; p.seqMode = SeqMode::Off; p.hihat = HatMode::Off;
+    auto e = routedEngine(p);
+    e.pressStart();
+    CHECK(peakAbs(renderRouted(e, 48000).main) < 1e-6f, "OFF: START does not run the sequencer");
+    CHECK(peakAbs(renderRouted(e, 4800, {{0, 36, 90}}).main) > 0.05f, "OFF: MIDI still plays");
+}
+
+TEST(test_host_follows_transport)
+{
+    EngineParams p; p.hihat = HatMode::Off; // seqMode defaults to HOST
+    auto e = routedEngine(p);
+    HostRun play;
+    auto r = renderRouted(e, 4800, {}, &play);
+    CHECK(peakRange(r.main, 0, 200) > 1e-3f, "kick on step 1 at song position 0");
+    CHECK(e.seq.running() && e.hostDriven(), "running, driven by the host");
+    HostRun stopped; stopped.playing = false; stopped.ppq0 = 0.2;
+    auto s = renderRouted(e, 48000, {}, &stopped);
+    CHECK(!e.seq.running(), "transport stop stops the sequencer");
+    CHECK(peakRange(s.main, 40000, 48000) < 1e-6f, "silent after the tails");
+}
+
+TEST(test_host_ignores_start_in_play)
+{
+    EngineParams p; p.hihat = HatMode::Off;
+    auto e = routedEngine(p);
+    HostRun stopped; stopped.playing = false;
+    renderRouted(e, 512, {}, &stopped);
+    e.pressStart();
+    CHECK(peakAbs(renderRouted(e, 48000, {}, &stopped).main) < 1e-6f, "START does nothing in HOST");
+}
+
+TEST(test_host_write_mode_still_writes)
+{
+    EngineParams p; p.writeMode = true; p.sound = SD;
+    auto e = routedEngine(p);
+    e.seq.mem.fill(0);
+    HostRun play;
+    renderRouted(e, 512, {}, &play);
+    e.pressStart();
+    CHECK(e.seq.mem[0] & SD, "START writes in WRITE mode under HOST");
+    renderRouted(e, 48000, {}, &play);
+    CHECK(!e.seq.running(), "a playing DAW does not start the sequencer in WRITE");
+}
+
+TEST(test_host_preroll)
+{
+    EngineParams p; p.hihat = HatMode::Off;
+    auto e = routedEngine(p);
+    HostRun pre; pre.ppq0 = -0.5;
+    auto r = renderRouted(e, 24000, {}, &pre);
+    CHECK(peakRange(r.main, 0, 12000) < 1e-6f, "silent during pre-roll");
+    CHECK(peakRange(r.main, 12000, 12300) > 1e-3f, "kick exactly at song position 0");
+}
+
+TEST(test_host_without_bpm_falls_back_to_int)
+{
+    EngineParams p; p.hihat = HatMode::Off;
+    auto e = routedEngine(p);
+    HostRun none; none.valid = false;
+    renderRouted(e, 512, {}, &none);
+    e.pressStart();
+    auto r = renderRouted(e, 4800, {}, &none);
+    CHECK(e.seq.running() && !e.hostDriven(), "runs on its own clock");
+    CHECK(peakAbs(r.main) > 0.05f, "and plays");
+}
+
+TEST(test_seqmode_change_stops)
+{
+    EngineParams p; p.seqMode = SeqMode::Int;
+    auto e = routedEngine(p);
+    e.pressStart();
+    renderRouted(e, 30000);
+    CHECK(e.seq.running(), "INT running");
+    p.seqMode = SeqMode::Host;
+    e.setParams(p);
+    CHECK(!e.seq.running() && e.seq.currentStep() == 0, "switching SEQUENCER stops and rewinds");
+}
+
+TEST(test_block_size_invariance_sync_routing)
+{
+    EngineParams p; p.rhythm = 2; p.own[VRS] = true; p.accent = 0.6f;
+    const std::vector<MidiHit> hits = {{700, 38, 120}, {33000, 42, 80}, {61000, 37, 110}};
+    std::vector<Routed> runs;
+    for (int block : { 1, 64, 1023 }) {
+        auto e = routedEngine(p);
+        HostRun play;
+        runs.push_back(renderRouted(e, 96000, hits, &play, { true, true, true, true }, block));
+    }
+    for (size_t r = 1; r < runs.size(); ++r) {
+        float dm = 0, dr = 0;
+        for (size_t i = 0; i < runs[0].main.size(); ++i) {
+            dm = std::max(dm, std::fabs(runs[0].main[i] - runs[r].main[i]));
+            dr = std::max(dr, std::fabs(runs[0].own[VRS][i] - runs[r].own[VRS][i]));
+        }
+        CHECK(dm < 1e-7f && dr < 1e-7f, "block size changes output (main " + std::to_string(dm) + ", RS " + std::to_string(dr) + ")");
+    }
+    CHECK(peakAbs(runs[0].own[VRS]) > 0.05f && peakAbs(runs[0].main) > 0.05f, "both outputs played");
 }
 
 TEST(test_output_headroom)
