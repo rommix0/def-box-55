@@ -1,0 +1,111 @@
+#include "Sequencer.h"
+#include <algorithm>
+#include <cmath>
+
+namespace defbox {
+
+Sequencer::Sequencer() { loadStarterPatterns(); }
+
+void Sequencer::setSampleRate(double sr)
+{
+    sampleRate = sr;
+    setStepPeriodMs(periodMs);
+}
+
+void Sequencer::setStepPeriodMs(double ms)
+{
+    const double newPeriod = ms * 0.001 * sampleRate;
+    if (isRunning) {
+        // Keep the last tick where it was: the next one comes one new period after it,
+        // or right away if that moment has already passed.
+        const double sinceLastTick = periodSamples - toNextTick;
+        toNextTick = std::max(0.0, newPeriod - sinceLastTick);
+    }
+    periodMs = ms;
+    periodSamples = newPeriod;
+}
+
+void Sequencer::resetPosition()
+{
+    step = 0;
+    varB = variation == Variation::B;
+}
+
+void Sequencer::setRhythm(int r)
+{
+    rhythm = std::clamp(r, 0, 7);
+    resetPosition();
+}
+
+void Sequencer::setVariation(Variation v)
+{
+    variation = v;
+    resetPosition();
+}
+
+void Sequencer::setWriteMode(bool on)
+{
+    isWriteMode = on;
+    if (on) isRunning = false;
+    resetPosition();
+}
+
+void Sequencer::start()
+{
+    if (isWriteMode) return;
+    if (!isRunning) toNextTick = 0.0;
+    isRunning = true;
+}
+
+void Sequencer::stop()
+{
+    isRunning = false;
+    resetPosition();
+}
+
+void Sequencer::advance()
+{
+    if (++step >= stepCount()) {
+        step = 0;
+        if (variation == Variation::AB) varB = !varB;
+    }
+}
+
+bool Sequencer::writePress(bool hit, Track sound)
+{
+    if (!isWriteMode) return false;
+    auto& cell = mem[currentAddress()];
+    cell = hit ? (cell | sound) : (cell & ~sound);
+    advance();
+    return hit;
+}
+
+int Sequencer::process(int numSamples, StepEvent* out, int maxOut)
+{
+    if (!isRunning) return 0;
+    int n = 0;
+    while (toNextTick < numSamples) {
+        const int offset = std::max(0, (int)std::ceil(toNextTick - 1e-9));
+        if (offset >= numSamples) break;
+        if (n < maxOut) {
+            const bool hat = hatMode == HatMode::Sixteenth || (hatMode == HatMode::Eighth && step % 2 == 0);
+            out[n++] = {offset, (uint8_t)(mem[currentAddress()] & 0x0F), hat};
+        }
+        advance();
+        toNextTick += periodSamples;
+    }
+    toNextTick -= numSamples;
+    return n;
+}
+
+void Sequencer::loadStarterPatterns()
+{
+    auto set = [this](int r, int v, std::initializer_list<int> steps, Track t) {
+        for (int s : steps) mem[r << 5 | v << 4 | s] |= t;
+    };
+    set(0, 0, {0, 8}, BD);       set(0, 0, {4, 12}, SD);      set(0, 0, {0}, AC);
+    set(0, 1, {0, 8, 10}, BD);   set(0, 1, {4, 12, 15}, SD);  set(0, 1, {0, 8}, AC);
+    set(6, 0, {0, 6}, BD);       set(6, 0, {3, 9}, SD);       set(6, 0, {0}, AC);
+}
+
+} // namespace defbox

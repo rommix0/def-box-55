@@ -1,0 +1,61 @@
+#pragma once
+#include <array>
+#include <cstdint>
+
+namespace defbox {
+
+enum Track : uint8_t { AC = 1, RS = 2, SD = 4, BD = 8 }; // memory data bits DI1..DI4
+enum class Variation { A, AB, B };
+enum class HatMode { Off, Eighth, Sixteenth };
+
+struct StepEvent { int offset; uint8_t tracks; bool hat; };
+
+// DR-55 sequencer: 256 x 4-bit pattern RAM, step counter, step clock and write mode.
+// Address = rhythm<<5 | variationB<<4 | step.
+class Sequencer {
+public:
+    Sequencer();
+
+    void setSampleRate(double sr);
+    void setStepPeriodMs(double ms);     // 45..900
+    void setRhythm(int r);               // 0..7; resets step and variation
+    void setVariation(Variation v);      // resets step and variation
+    void setHatMode(HatMode h) { hatMode = h; }
+    void setWriteMode(bool on);          // on: stops the clock, step = 0
+
+    void start();                        // play mode: first step fires at offset 0
+    void stop();                         // stops and resets to step 0, variation A
+
+    // Write mode: START (hit=true) sets the selected track's bit, STOP clears it;
+    // both then advance one step. Returns hit (false outside write mode).
+    bool writePress(bool hit, Track sound);
+
+    // Play mode: advance the clock by numSamples, writing fired steps to out.
+    int process(int numSamples, StepEvent* out, int maxOut);
+
+    int stepCount() const { return rhythm >= 6 ? 12 : 16; } // panel positions 7 and 8 are 12-step
+    int currentStep() const { return step; }
+    bool variationB() const { return varB; }
+    bool running() const { return isRunning; }
+    bool writeMode() const { return isWriteMode; }
+    int currentAddress() const { return rhythm << 5 | (varB ? 1 << 4 : 0) | step; }
+
+    void loadStarterPatterns();
+
+    std::array<uint8_t, 256> mem{};
+
+private:
+    void resetPosition();
+    void advance();
+
+    double sampleRate = 44100.0;
+    double periodSamples = 4410.0;
+    double toNextTick = 0.0;              // samples until the next clock tick
+    int rhythm = 0, step = 0;
+    bool varB = false, isRunning = false, isWriteMode = false;
+    Variation variation = Variation::A;
+    HatMode hatMode = HatMode::Sixteenth;
+    double periodMs = 100.0;
+};
+
+} // namespace defbox
