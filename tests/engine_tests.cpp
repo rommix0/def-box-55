@@ -398,8 +398,7 @@ template <class V> double peakToPeak()
 TEST(test_levels_match_spec)
 {
     const double bd = peakToPeak<Kick>(), sd = peakToPeak<Snare>(), rs = peakToPeak<Rim>(), hh = peakToPeak<HiHat>();
-    std::printf("     peak-to-peak vs kick: snare %.2f (spec %.2f)  rim %.2f (spec %.2f)  hat %.2f (spec %.2f)
-",
+    std::printf("     peak-to-peak vs kick: snare %.2f (spec %.2f)  rim %.2f (spec %.2f)  hat %.2f (spec %.2f)\n",
                 sd / bd, 1.2 / 1.3, rs / bd, 0.9 / 1.3, hh / bd, 1.2 / 1.3);
     CHECK_NEAR(sd / bd, 1.2 / 1.3, 0.1 * 1.2 / 1.3, "snare level");
     CHECK_NEAR(rs / bd, 0.9 / 1.3, 0.1 * 0.9 / 1.3, "rim level");
