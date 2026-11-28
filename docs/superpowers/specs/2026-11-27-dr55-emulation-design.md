@@ -308,9 +308,10 @@ The keyboard gets shortcuts: Space = START, Enter = STOP.
 - Panel artwork and dimensions.
 - JUCE version (latest stable tag at build time, pinned).
 
-## Next: the VST3 build (noted 2026-11-27, not started)
+## The VST3 build (built 2026-11-27)
 
-Planned for the VST3 phase; neither is built yet.
+Built; see `2026-11-27-vst3-sync-routing-design.md` for the design as built. The notes below were
+the starting point.
 
 - **Sync to host.** Tempo follows the host's BPM, and START/STOP follow the host transport, with
   steps locked to the host's bar position. 16-step rhythms are 16th notes; the 12-step rhythms
