@@ -53,7 +53,8 @@ private:
     using SA = juce::AudioProcessorValueTreeState::SliderAttachment;
     std::unique_ptr<SA> volumeAtt, tempoAtt, toneAtt, accentAtt, rhythmAtt;
 
-    SwitchRow hihat, variation, mode, sound;
+    SwitchRow hihat, variation, mode, sound, seqmode;
+    SwitchRow outBd, outSd, outRs, outHh; // MAIN / OWN routing per voice
     KeyButton startButton { "START", false }, stopButton { "STOP", true };
     juce::TextButton clearButton { "CLEAR" }, resetButton { "RESET" };
     void confirmPatternAction(bool reset);

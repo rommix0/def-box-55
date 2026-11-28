@@ -17,6 +17,9 @@ juce::Font labelFont(float h, bool bold = true)
 // Knob and dial positions, shared by resized() and paint().
 const juce::Rectangle<int> kVolume { 30, 70, 90, 90 }, kTempo { 140, 70, 90, 90 }, kTone { 30, 230, 90, 90 },
     kAccent { 140, 230, 90, 90 };
+// Middle column switch rows (labels sit 20 px above) and the OUTPUTS strip.
+constexpr int kRowY[5] = { 76, 136, 196, 256, 316 };
+constexpr int kStripX = 290, kStripY = 410;
 const juce::Point<float> kDialCentre { 664.0f, 142.0f };
 constexpr float kDialKnob = 84.0f, kDialNumbers = 58.0f, kDialBrackets = 72.0f;
 // As on the original: 1 at five o'clock, running clockwise round the bottom to 8 at one o'clock.
@@ -143,7 +146,12 @@ DefBoxEditor::DefBoxEditor(DefBoxProcessor& p)
       hihat(*p.apvts.getParameter("hihat"), { "OFF", "8", "12,16" }, kInk),
       variation(*p.apvts.getParameter("variation"), { "A", "AB", "B" }, kInk),
       mode(*p.apvts.getParameter("mode"), { "PLAY", "WRITE" }, kOrange), // orange, as the original marks MODE
-      sound(*p.apvts.getParameter("sound"), { "BD", "SD", "RS", "AC" }, kInk)
+      sound(*p.apvts.getParameter("sound"), { "BD", "SD", "RS", "AC" }, kInk),
+      seqmode(*p.apvts.getParameter("seqmode"), { "INT", "HOST", "OFF" }, kInk),
+      outBd(*p.apvts.getParameter("out_bd"), { "MAIN", "OWN" }, kInk),
+      outSd(*p.apvts.getParameter("out_sd"), { "MAIN", "OWN" }, kInk),
+      outRs(*p.apvts.getParameter("out_rs"), { "MAIN", "OWN" }, kInk),
+      outHh(*p.apvts.getParameter("out_hh"), { "MAIN", "OWN" }, kInk)
 {
     setLookAndFeel(&lnf);
 
@@ -184,7 +192,7 @@ DefBoxEditor::DefBoxEditor(DefBoxProcessor& p)
     rhythm.setRotaryParameters(kDialStart, kDialEnd, true);
     rhythmAtt = std::make_unique<SA>(p.apvts, "rhythm", rhythm);
 
-    for (auto* row : { &hihat, &variation, &mode, &sound }) addAndMakeVisible(row);
+    for (auto* row : { &hihat, &variation, &mode, &sound, &seqmode, &outBd, &outSd, &outRs, &outHh }) addAndMakeVisible(row);
 
     for (auto* b : { &startButton, &stopButton }) {
         b->setWantsKeyboardFocus(false);
@@ -204,7 +212,7 @@ DefBoxEditor::DefBoxEditor(DefBoxProcessor& p)
     stopButton.onClick = [this] { processor.requestStop(); };
 
     setWantsKeyboardFocus(true);
-    setSize(760, 400);
+    setSize(760, 450);
     startTimerHz(30);
 }
 
@@ -227,16 +235,24 @@ void DefBoxEditor::resized()
     rhythm.setBounds(juce::Rectangle<float>(kDialKnob, kDialKnob).withCentre(kDialCentre).toNearestInt());
 
     const int x = 300, w = 220, h = 30;
-    hihat.setBounds(x, 82, w, h);
-    variation.setBounds(x, 152, w, h);
-    mode.setBounds(x, 222, 150, h);
-    sound.setBounds(x, 292, w, h);
+    hihat.setBounds(x, kRowY[0], w, h);
+    variation.setBounds(x, kRowY[1], w, h);
+    mode.setBounds(x, kRowY[2], 150, h);
+    sound.setBounds(x, kRowY[3], w, h);
+    seqmode.setBounds(x, kRowY[4], w, h);
 
-    sourceLink.setBounds(72, 360, 190, 13);
-    clearButton.setBounds(560, 236, 80, 24);
-    resetButton.setBounds(650, 236, 80, 24);
-    startButton.setBounds(560, 286, 80, 62);
-    stopButton.setBounds(650, 286, 80, 62);
+    // OUTPUTS strip along the bottom, right of the credits.
+    int gx = kStripX + 64;
+    for (auto* row : { &outBd, &outSd, &outRs, &outHh }) {
+        row->setBounds(gx + 22, kStripY, 66, 22);
+        gx += 98;
+    }
+
+    sourceLink.setBounds(72, 410, 190, 13);
+    clearButton.setBounds(560, 266, 80, 24);
+    resetButton.setBounds(650, 266, 80, 24);
+    startButton.setBounds(560, 316, 80, 62);
+    stopButton.setBounds(650, 316, 80, 62);
 }
 
 void DefBoxEditor::paint(juce::Graphics& g)
@@ -277,8 +293,9 @@ void DefBoxEditor::paint(juce::Graphics& g)
 
     // Section dividers.
     g.setColour(kDim.withAlpha(0.35f));
-    g.drawVerticalLine(270, 60.0f, 370.0f);
-    g.drawVerticalLine(540, 60.0f, 370.0f);
+    g.drawVerticalLine(270, 60.0f, 436.0f);
+    g.drawVerticalLine(540, 60.0f, 392.0f);
+    g.drawHorizontalLine(398, (float)kStripX - 10.0f, 740.0f); // above the OUTPUTS strip
     g.drawHorizontalLine(196, 24.0f, 258.0f); // between Volume/Tempo and Tone/Accent, as on the original
 
     auto knobLabels = [&](juce::Rectangle<int> r, const char* name, const char* lo, const char* hi) {
@@ -308,10 +325,21 @@ void DefBoxEditor::paint(juce::Graphics& g)
         g.setFont(labelFont(13.0f));
         g.drawText(name, 300, y - 20, 220, 18, juce::Justification::centredLeft);
     };
-    rowLabel("HI-HAT", 82);
-    rowLabel("VARIATION", 152);
-    rowLabel("MODE", 222);
-    rowLabel("SOUND", 292);
+    rowLabel("HI-HAT", kRowY[0]);
+    rowLabel("VARIATION", kRowY[1]);
+    rowLabel("MODE", kRowY[2]);
+    rowLabel("SOUND", kRowY[3]);
+    rowLabel("SEQUENCER", kRowY[4]);
+
+    // OUTPUTS strip: the label, then each voice's name beside its MAIN/OWN switch.
+    g.setColour(kInk);
+    g.setFont(labelFont(12.0f));
+    g.drawText("OUTPUTS", kStripX, kStripY, 60, 22, juce::Justification::centredLeft);
+    int gx = kStripX + 64;
+    for (const char* name : { "BD", "SD", "RS", "HH" }) {
+        g.drawText(name, gx, kStripY, 20, 22, juce::Justification::centredLeft);
+        gx += 98;
+    }
 
     // Rhythm Select: numbers round the dial, and orange brackets marking the 16- and 12-step groups.
     g.setColour(kInk);
@@ -343,22 +371,22 @@ void DefBoxEditor::paint(juce::Graphics& g)
 
     // Credits, bottom left: Myrtle decal, copyright, source link (a component), licence.
     if (decal.isValid())
-        g.drawImage(decal, juce::Rectangle<float>(24.0f, 342.0f, 42.0f, 42.0f), juce::RectanglePlacement::centred);
+        g.drawImage(decal, juce::Rectangle<float>(24.0f, 392.0f, 42.0f, 42.0f), juce::RectanglePlacement::centred);
     g.setColour(kInk);
     g.setFont(labelFont(10.5f));
-    g.drawText(juce::String::fromUTF8("\xc2\xa9 2026 Anthony C. Bartman"), 72, 346, 200, 13, juce::Justification::centredLeft);
+    g.drawText(juce::String::fromUTF8("\xc2\xa9 2026 Anthony C. Bartman"), 72, 396, 200, 13, juce::Justification::centredLeft);
     g.setColour(kDim);
     g.setFont(labelFont(10.0f, false));
-    g.drawText(juce::String::fromUTF8("AGPLv3 \xc2\xb7 provided without warranty"), 72, 374, 200, 12, juce::Justification::centredLeft);
+    g.drawText(juce::String::fromUTF8("AGPLv3 \xc2\xb7 provided without warranty"), 72, 424, 200, 12, juce::Justification::centredLeft);
 
     // Key labels above START / STOP, and the keyboard shortcuts below.
     g.setColour(kInk);
     g.setFont(labelFont(12.0f));
-    g.drawText("START", 560, 266, 80, 16, juce::Justification::centred);
-    g.drawText("STOP", 650, 266, 80, 16, juce::Justification::centred);
+    g.drawText("START", 560, 296, 80, 16, juce::Justification::centred);
+    g.drawText("STOP", 650, 296, 80, 16, juce::Justification::centred);
     g.setColour(kDim);
     g.setFont(labelFont(10.0f, false));
-    g.drawText("SPACE = START   ENTER = STOP", 560, 354, 170, 14, juce::Justification::centred);
+    g.drawText("SPACE = START   ENTER = STOP", 560, 380, 170, 14, juce::Justification::centred);
 }
 
 // Both actions overwrite a pattern the user may have written, so ask first.
@@ -393,6 +421,18 @@ bool DefBoxEditor::keyPressed(const juce::KeyPress& key)
 
 void DefBoxEditor::timerCallback()
 {
+    // Controls that do nothing in the current SEQUENCER position are dimmed, not hidden.
+    const bool tempoActive = !processor.uiHostDriven.load(), keysActive = processor.uiKeysActive.load();
+    if (tempo.isEnabled() != tempoActive) {
+        tempo.setEnabled(tempoActive);
+        tempo.setAlpha(tempoActive ? 1.0f : 0.4f);
+    }
+    for (auto* key : { &startButton, &stopButton })
+        if (key->isEnabled() != keysActive) {
+            key->setEnabled(keysActive);
+            key->setAlpha(keysActive ? 1.0f : 0.4f);
+        }
+
     const bool on = processor.uiBeatLight.load();
     if (on != ledOn) {
         ledOn = on;
