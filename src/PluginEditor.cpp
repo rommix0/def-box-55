@@ -5,13 +5,10 @@ namespace {
 const juce::Colour kBody { 0xff1b1b1d }, kPanel { 0xff26262a }, kInk { 0xffe9e4d8 }, kDim { 0xff8f8a80 },
     kOrange { 0xffe8742a }, kRed { 0xffe23b2b }, kLedOff { 0xff4a1a12 }, kLedOn { 0xffff3b1f };
 
-// Bahnschrift: a DIN-style face that ships with Windows 10+, close to equipment panel lettering.
-// ponytail: system font, falls back to the default sans elsewhere; embed an OFL font for macOS/VST.
-const char* kFace = "Bahnschrift";
-
+// Labels are D-DIN Bold, small print D-DIN Regular: DIN lettering, as on equipment panels.
 juce::Font labelFont(float h, bool bold = true)
 {
-    return juce::Font(juce::FontOptions(kFace, bold ? "SemiBold" : "Regular", h));
+    return juce::Font(juce::FontOptions(panelTypeface(bold)).withHeight(h));
 }
 
 // Knob and dial positions, shared by resized() and paint().
@@ -96,6 +93,18 @@ void DefBoxLookAndFeel::drawRotarySlider(juce::Graphics& g, int x, int y, int w,
     pointer.addRoundedRectangle(-1.8f, -radius + 4.0f, 3.6f, radius * 0.55f, 1.5f);
     g.setColour(kRed);
     g.fillPath(pointer, juce::AffineTransform::rotation(angle).translated(c));
+}
+
+juce::Typeface::Ptr panelTypeface(bool bold)
+{
+    static const auto regular = juce::Typeface::createSystemTypefaceFor(BinaryData::DDIN_ttf, BinaryData::DDIN_ttfSize);
+    static const auto heavy = juce::Typeface::createSystemTypefaceFor(BinaryData::DDINBold_ttf, BinaryData::DDINBold_ttfSize);
+    return bold ? heavy : regular;
+}
+
+juce::Typeface::Ptr DefBoxLookAndFeel::getTypefaceForFont(const juce::Font& f)
+{
+    return panelTypeface(f.isBold() || f.getTypefaceStyle().containsIgnoreCase("Bold"));
 }
 
 juce::Font DefBoxLookAndFeel::getTextButtonFont(juce::TextButton&, int buttonHeight)
@@ -272,7 +281,7 @@ void DefBoxEditor::paint(juce::Graphics& g)
             juce::RectanglePlacement(juce::RectanglePlacement::xLeft | juce::RectanglePlacement::yTop)
                 .getTransformToFit(logo->getDrawableBounds(), logoArea));
         juce::GlyphArrangement glyphs;
-        glyphs.addLineOfText(juce::Font(juce::FontOptions(kFace, "Bold", 100.0f)), "55", 0.0f, 0.0f);
+        glyphs.addLineOfText(labelFont(100.0f), "55", 0.0f, 0.0f);
         juce::Path num;
         glyphs.createPath(num);
         const auto nb = num.getBounds();

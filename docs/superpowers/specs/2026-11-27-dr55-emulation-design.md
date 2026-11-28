@@ -294,8 +294,9 @@ The keyboard gets shortcuts: Space = START, Enter = STOP.
     AGPL's "Appropriate Legal Notices" for an interactive program: copyright, no warranty, the
     licence, and where the source is. The repo is private for now, so the link only works for its
     owner until it is made public.
-  - Font: Bahnschrift (DIN-style, ships with Windows 10+). A macOS or VST build should embed an
-    OFL-licensed font instead.
+  - Font: D-DIN (Datto, SIL OFL 1.1), compiled into the program so every OS shows the same panel.
+    Bold for labels, Regular for small print. It replaced Bahnschrift (Windows-only), chosen by the
+    user over Barlow on 2026-11-27 for its closer DIN look. Files and licence: `assets/fonts/`.
 - CLEAR and RESET buttons (added 2026-11-27 by user request; the original had neither):
   - CLEAR empties the rhythm selected on the dial; RESET restores its starter pattern.
   - Both act on the selected variation, or on A and B when Variation is AB.

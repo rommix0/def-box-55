@@ -13,10 +13,14 @@ private:
     juce::ParameterAttachment attachment;
 };
 
+// The panel font, D-DIN (SIL OFL 1.1), compiled in so the panel looks the same on every OS.
+juce::Typeface::Ptr panelTypeface(bool bold);
+
 class DefBoxLookAndFeel : public juce::LookAndFeel_V4
 {
 public:
     DefBoxLookAndFeel();
+    juce::Typeface::Ptr getTypefaceForFont(const juce::Font&) override; // dialogs, tooltips: D-DIN too
     void drawRotarySlider(juce::Graphics&, int x, int y, int w, int h, float pos, float start, float end, juce::Slider&) override;
     juce::Font getTextButtonFont(juce::TextButton&, int buttonHeight) override;
 };

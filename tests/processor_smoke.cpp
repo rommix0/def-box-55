@@ -79,6 +79,17 @@ int main()
         }
         auto decal = juce::Drawable::createFromImageData(BinaryData::myrtle_decal_svg, BinaryData::myrtle_decal_svgSize);
         CHECK(decal != nullptr, "embedded Myrtle decal loads");
+
+        // The panel font is compiled in (D-DIN, OFL), so it looks the same on every OS.
+        for (bool bold : { false, true }) {
+            auto tf = panelTypeface(bold);
+            CHECK(tf != nullptr && tf->getName() == "D-DIN", "embedded D-DIN loads");
+            if (tf != nullptr)
+                CHECK(tf->getStyle().containsIgnoreCase("Bold") == bold, "regular and bold faces are the right weights");
+        }
+        DefBoxLookAndFeel lf;
+        CHECK(lf.getTypefaceForFont(juce::FontOptions(12.0f))->getName() == "D-DIN",
+              "dialogs and tooltips use D-DIN too");
     }
     {
         DefBoxProcessor p;
