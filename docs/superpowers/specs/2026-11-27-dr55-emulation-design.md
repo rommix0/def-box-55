@@ -272,6 +272,10 @@ The keyboard gets shortcuts: Space = START, Enter = STOP.
   7 Shuffle and 8 Slow blues (7 and 8 are 12-step); B is a busier take on A. Saves from before this change get
   their empty slots filled on load. Saves made since are marked and keep a slot the user emptied.
 - MIDI note map and the velocity-100 accent threshold as above.
+- Rim level and brightness set by ear (2026-11-27): in pattern 3 the rim read as too loud and
+  bright at the manual's level, so it sits 3 dB under it (peak-to-peak 0.49 of the kick instead of
+  0.69), with a gentle roll-off above 6 kHz. The user picked this from three versions heard in the
+  pattern. Its attack still takes about 0.7 ms to peak, not the old 0.27 ms spike.
 - CLEAR and RESET buttons (added 2026-11-27 by user request; the original had neither):
   - CLEAR empties the rhythm selected on the dial; RESET restores its starter pattern.
   - Both act on the selected variation, or on A and B when Variation is AB.

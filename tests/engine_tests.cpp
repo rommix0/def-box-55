@@ -373,7 +373,8 @@ TEST(test_retrigger_bounded)
 }
 
 // The recording's rim takes about 1 ms from onset to its peak; a much faster spike sounds
-// harsh and louder than it should in a pattern.
+// harsh and louder than it should in a pattern. The old rim spiked in 0.27 ms. The darkened rim
+// chosen by ear peaks at about 0.68 ms, so the floor is 0.6 ms.
 TEST(test_rim_attack_not_too_sharp)
 {
     Rim v;
@@ -382,7 +383,7 @@ TEST(test_rim_attack_not_too_sharp)
     for (size_t i = 0; i < x.size(); ++i) if (std::fabs(x[i]) > std::fabs(x[peakAt])) peakAt = (int)i;
     const double ms = (peakAt - onsetIndex(x)) / 44.1;
     std::printf("     rim onset to peak: %.2f ms (recording 1.02)\n", ms);
-    CHECK(ms >= 0.7 && ms <= 1.5, "rim reaches its peak in 0.7-1.5 ms");
+    CHECK(ms >= 0.6 && ms <= 1.5, "rim reaches its peak in 0.6-1.5 ms");
 }
 
 template <class V> double peakToPeak()
@@ -395,13 +396,15 @@ template <class V> double peakToPeak()
 }
 
 // Service manual levels (Vpp at the output, Volume and Tone max): BD 1.3, SD 1.2, RS 0.9, HH 1.2.
+// The rim sits 3 dB under the manual's level, chosen by ear in pattern 3 (it read as too loud).
 TEST(test_levels_match_spec)
 {
     const double bd = peakToPeak<Kick>(), sd = peakToPeak<Snare>(), rs = peakToPeak<Rim>(), hh = peakToPeak<HiHat>();
     std::printf("     peak-to-peak vs kick: snare %.2f (spec %.2f)  rim %.2f (spec %.2f)  hat %.2f (spec %.2f)\n",
                 sd / bd, 1.2 / 1.3, rs / bd, 0.9 / 1.3, hh / bd, 1.2 / 1.3);
     CHECK_NEAR(sd / bd, 1.2 / 1.3, 0.1 * 1.2 / 1.3, "snare level");
-    CHECK_NEAR(rs / bd, 0.9 / 1.3, 0.1 * 0.9 / 1.3, "rim level");
+    const double rimTarget = 0.9 / 1.3 * std::pow(10.0, -3.0 / 20.0);
+    CHECK_NEAR(rs / bd, rimTarget, 0.1 * rimTarget, "rim level (3 dB under the manual)");
     CHECK_NEAR(hh / bd, 1.2 / 1.3, 0.1 * 1.2 / 1.3, "hat level");
 }
 

@@ -35,6 +35,10 @@ namespace rim {
 constexpr double hz = 1387.0, tauMs = 5.206, edgeMs = 0.2, edgeLpHz = 6757.0, bodyHz = 79.3, bodyTauMs = 4.519,
                  clickHpHz = 239.7, clickTauMs = 1.517, clickAttackMs = 1.179, thumpHz = 1.951;
 constexpr float bodyMix = 0.1327f, clickMix = 1.953f, thumpMix = 0.008693f, drive = 0.7f;
+// Chosen by ear in pattern 3, where the rim read as too loud and bright: 3 dB under the service
+// manual's level, with a gentle roll-off above 6 kHz.
+constexpr double darkenHz = 6000.0;
+constexpr float levelTrimDb = -3.0f;
 }
 namespace hat {
 constexpr double hz = 8379.0, q = 1.722, tauMs = 40.53, thumpHz = 34.78;
@@ -213,7 +217,8 @@ void Snare::reset()
 void Rim::prepare(double sr)
 {
     pulseLen = pulseSamples(sr);
-    level = kLevelRS; drive = rim::drive; thumpMix = rim::thumpMix;
+    level = kLevelRS * std::pow(10.0f, rim::levelTrimDb / 20.0f); drive = rim::drive; thumpMix = rim::thumpMix;
+    darken.lowpass(sr, rim::darkenHz, 0.707);
     edge.set(sr, rim::edgeMs);
     edgeLp.set(sr, rim::edgeLpHz);
     ring.set(sr, rim::hz, rim::tauMs);
@@ -238,7 +243,7 @@ float Rim::core(const Parts& p) const
 void Rim::reset()
 {
     pulseLeft = 0; clickEnv.v = 0; clickAttack.v = 0; noise = Noise {};
-    edge.reset(); edgeLp.reset(); ring.reset(); body.reset(); clickHp.reset(); thump.reset();
+    edge.reset(); edgeLp.reset(); ring.reset(); body.reset(); clickHp.reset(); darken.reset(); thump.reset();
 }
 
 // Hi-hat: noise rings the 45 mH / 0.0068 uF tank (Q7) near 8.4 kHz, gated decay (Q12). -----
