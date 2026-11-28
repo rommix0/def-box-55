@@ -30,11 +30,23 @@ juce_add_plugin(DefBox55
     PLUGIN_MANUFACTURER_CODE DefB
     PLUGIN_CODE Db55
     BUNDLE_ID com.defbox.defbox55
+    ICON_BIG assets/icon.svg          # 48 and 256 px: the panel as a face
+    ICON_SMALL assets/icon_small.svg  # 16 and 32 px: the same face, bolder
     IS_SYNTH TRUE
     NEEDS_MIDI_INPUT TRUE
     VST3_CATEGORIES Instrument Drum
     COPY_PLUGIN_AFTER_BUILD TRUE
     FORMATS Standalone VST3)
+
+# JUCE's copy into the system VST3 folder drops the System flag that makes Explorer read the
+# bundle's desktop.ini, so the installed plugin would show a plain folder. Set it again.
+if(WIN32)
+    get_target_property(vst3_copy_dir DefBox55_VST3 JUCE_PLUGIN_COPY_DIR)
+    add_custom_command(TARGET DefBox55_VST3 POST_BUILD
+        COMMAND attrib +s "$<GENEX_EVAL:${vst3_copy_dir}>/Def Box 55.vst3/desktop.ini"
+        COMMAND attrib +s "$<GENEX_EVAL:${vst3_copy_dir}>/Def Box 55.vst3"
+        VERBATIM)
+endif()
 
 target_sources(DefBox55 PRIVATE src/PluginProcessor.cpp src/PluginEditor.cpp)
 target_compile_definitions(DefBox55 PUBLIC JUCE_WEB_BROWSER=0 JUCE_USE_CURL=0 JUCE_VST3_CAN_REPLACE_VST2=0)

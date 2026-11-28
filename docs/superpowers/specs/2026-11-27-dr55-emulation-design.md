@@ -297,6 +297,9 @@ The keyboard gets shortcuts: Space = START, Enter = STOP.
   - Font: D-DIN (Datto, SIL OFL 1.1), compiled into the program so every OS shows the same panel.
     Bold for labels, Regular for small print. It replaced Bahnschrift (Windows-only), chosen by the
     user over Barlow on 2026-11-27 for its closer DIN look. Files and licence: `assets/fonts/`.
+  - App icon: the panel as a face (orange brow, two knob eyes, red LED mouth), chosen by the user on
+    2026-11-27. `assets/icon.svg` makes 48/256 px, the bolder `assets/icon_small.svg` 16/32 px.
+    See `2026-11-27-app-icon-design.md`; `tools/check_icon.py` checks the build.
 - CLEAR and RESET buttons (added 2026-11-27 by user request; the original had neither):
   - CLEAR empties the rhythm selected on the dial; RESET restores its starter pattern.
   - Both act on the selected variation, or on A and B when Variation is AB.
