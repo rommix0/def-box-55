@@ -26,6 +26,8 @@ public:
     void setParams(const EngineParams& p); // applies only what changed
     void pressStart();                     // play: start; write: write a hit and audition it
     void pressStop();                      // play: stop; write: write a rest
+    void clearPattern();                   // the selected rhythm's pattern (A and B when Variation is AB)
+    void resetPattern();                   // same, back to its starter pattern
     // MIDI hits must be sorted by offset (as JUCE's MidiBuffer is).
     void process(float* out, int n, const MidiHit* hits, int nHits);
 

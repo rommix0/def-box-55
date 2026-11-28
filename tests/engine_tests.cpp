@@ -568,6 +568,42 @@ TEST(test_fill_empty_slots_keeps_user_patterns)
         CHECK(s.mem[3 << 5 | st] == fresh.mem[3 << 5 | st], "empty rhythm 4A gets its starter");
 }
 
+TEST(test_clear_and_reset_selected_pattern)
+{
+    Sequencer fresh;
+    EngineParams p; p.rhythm = 2; p.variation = Variation::A;
+    auto e = makeEngine(p);
+    auto slotEmpty = [&](int r, int v) {
+        for (int st = 0; st < 16; ++st) if (e.seq.mem[r << 5 | v << 4 | st]) return false;
+        return true;
+    };
+    auto slotIsStarter = [&](int r, int v) {
+        for (int st = 0; st < 16; ++st) if (e.seq.mem[r << 5 | v << 4 | st] != fresh.mem[r << 5 | v << 4 | st]) return false;
+        return true;
+    };
+
+    e.clearPattern();
+    CHECK(slotEmpty(2, 0), "CLEAR empties rhythm 3A");
+    CHECK(slotIsStarter(2, 1), "rhythm 3B untouched");
+    CHECK(slotIsStarter(3, 0), "other rhythms untouched");
+
+    e.resetPattern();
+    CHECK(slotIsStarter(2, 0), "RESET restores rhythm 3A's starter");
+
+    p.variation = Variation::AB;
+    e.setParams(p);
+    e.clearPattern();
+    CHECK(slotEmpty(2, 0) && slotEmpty(2, 1), "CLEAR with AB empties A and B");
+    e.resetPattern();
+    CHECK(slotIsStarter(2, 0) && slotIsStarter(2, 1), "RESET with AB restores A and B");
+
+    p.variation = Variation::B;
+    e.setParams(p);
+    e.seq.mem[2 << 5 | 0] = 0;  // the user edits 3A...
+    e.resetPattern();           // ...then resets 3B
+    CHECK(e.seq.mem[2 << 5 | 0] == 0, "RESET on B leaves A as the user left it");
+}
+
 TEST(test_mem_hex_roundtrip)
 {
     Sequencer a;

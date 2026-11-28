@@ -33,6 +33,8 @@ public:
     // Panel interface (message thread).
     void requestStart() { ++pendingStart; }
     void requestStop() { ++pendingStop; }
+    void requestClear() { ++pendingClear; }   // selected rhythm's pattern
+    void requestReset() { ++pendingReset; }   // selected rhythm back to its starter
     std::atomic<int> uiStep { -1 };
     std::atomic<bool> uiRunning { false }, uiBeatLight { false };
 
@@ -43,7 +45,7 @@ private:
     defbox::EngineParams readParams() const;
 
     defbox::Engine engine;
-    std::atomic<int> pendingStart { 0 }, pendingStop { 0 };
+    std::atomic<int> pendingStart { 0 }, pendingStop { 0 }, pendingClear { 0 }, pendingReset { 0 };
     defbox::MidiHit hits[256];
 
     std::atomic<float>* pVolume = nullptr; std::atomic<float>* pTone = nullptr;

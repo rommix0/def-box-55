@@ -46,6 +46,8 @@ public:
 
     void loadStarterPatterns();                 // memory = the starter patterns
     void fillEmptySlotsWithStarters();          // only rhythm/variation slots with no steps set
+    void clearSlot(int rhythm, int variationB); // empty one rhythm/variation
+    void resetSlot(int rhythm, int variationB); // restore one rhythm/variation's starter pattern
     std::string memToHex() const;               // 512 hex characters
     bool memFromHex(const std::string& hex);    // false (memory untouched) on bad input
 

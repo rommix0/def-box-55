@@ -161,6 +161,19 @@ void Sequencer::fillEmptySlotsWithStarters()
     }
 }
 
+void Sequencer::clearSlot(int r, int v)
+{
+    const int base = std::clamp(r, 0, 7) << 5 | (v ? 1 << 4 : 0);
+    for (int st = 0; st < 16; ++st) mem[base + st] = 0;
+}
+
+void Sequencer::resetSlot(int r, int v)
+{
+    const auto starters = starterPatterns();
+    const int base = std::clamp(r, 0, 7) << 5 | (v ? 1 << 4 : 0);
+    for (int st = 0; st < 16; ++st) mem[base + st] = starters[base + st];
+}
+
 std::string Sequencer::memToHex() const
 {
     static const char* digits = "0123456789abcdef";

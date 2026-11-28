@@ -43,6 +43,8 @@ private:
 
     SwitchRow hihat, variation, mode, sound;
     juce::TextButton startButton { "START" }, stopButton { "STOP" };
+    juce::TextButton clearButton { "CLEAR" }, resetButton { "RESET" };
+    void confirmPatternAction(bool reset);
 
     bool ledOn = false;
     juce::Rectangle<int> ledArea { 252, 104, 16, 16 };

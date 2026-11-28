@@ -108,6 +108,14 @@ DefBoxEditor::DefBoxEditor(DefBoxProcessor& p)
     }
     startButton.setTooltip("Space");
     stopButton.setTooltip("Enter");
+    for (auto* b : { &clearButton, &resetButton }) {
+        b->setWantsKeyboardFocus(false);
+        addAndMakeVisible(b);
+    }
+    clearButton.setTooltip("Empty the selected rhythm's pattern");
+    resetButton.setTooltip("Restore the selected rhythm's starter pattern");
+    clearButton.onClick = [this] { confirmPatternAction(false); };
+    resetButton.onClick = [this] { confirmPatternAction(true); };
     startButton.onClick = [this] { processor.requestStart(); };
     stopButton.onClick = [this] { processor.requestStop(); };
 
@@ -140,6 +148,8 @@ void DefBoxEditor::resized()
     mode.setBounds(x, 222, 150, h);
     sound.setBounds(x, 292, w, h);
 
+    clearButton.setBounds(560, 250, 80, 26);
+    resetButton.setBounds(650, 250, 80, 26);
     startButton.setBounds(560, 290, 80, 60);
     stopButton.setBounds(650, 290, 80, 60);
 }
@@ -213,6 +223,29 @@ void DefBoxEditor::paint(juce::Graphics& g)
 
     g.setColour(kDim);
     g.drawText("SPACE = START   ENTER = STOP", 560, 356, 170, 14, juce::Justification::centred);
+}
+
+// Both actions overwrite a pattern the user may have written, so ask first.
+void DefBoxEditor::confirmPatternAction(bool reset)
+{
+    const int rhythmNo = juce::roundToInt(processor.apvts.getRawParameterValue("rhythm")->load()) + 1;
+    const int v = juce::roundToInt(processor.apvts.getRawParameterValue("variation")->load());
+    const juce::String which = juce::String(rhythmNo) + (v == 0 ? "A" : v == 2 ? "B" : "A and " + juce::String(rhythmNo) + "B");
+    const juce::String what = reset ? "Restore rhythm " + which + " to its starter pattern?"
+                                    : "Clear rhythm " + which + "?";
+    auto options = juce::MessageBoxOptions()
+                       .withIconType(juce::MessageBoxIconType::QuestionIcon)
+                       .withTitle(reset ? "Reset pattern" : "Clear pattern")
+                       .withMessage(what + " Anything written there is lost.")
+                       .withButton(reset ? "Reset" : "Clear", 1)
+                       .withButton("Cancel", 0)
+                       .withAssociatedComponent(this);
+    juce::Component::SafePointer<DefBoxEditor> self(this);
+    juce::AlertWindow::showAsync(options, [self, reset](int result) {
+        if (self == nullptr || result != 1) return; // 1 = Clear / Reset, 0 = Cancel
+        if (reset) self->processor.requestReset();
+        else self->processor.requestClear();
+    });
 }
 
 bool DefBoxEditor::keyPressed(const juce::KeyPress& key)

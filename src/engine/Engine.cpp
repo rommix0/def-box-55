@@ -40,6 +40,18 @@ void Engine::pressStop()
     else seq.stop();
 }
 
+void Engine::clearPattern()
+{
+    if (params.variation != Variation::B) seq.clearSlot(params.rhythm, 0);
+    if (params.variation != Variation::A) seq.clearSlot(params.rhythm, 1);
+}
+
+void Engine::resetPattern()
+{
+    if (params.variation != Variation::B) seq.resetSlot(params.rhythm, 0);
+    if (params.variation != Variation::A) seq.resetSlot(params.rhythm, 1);
+}
+
 void Engine::triggerTracks(uint8_t tracks, bool hatOn)
 {
     if (tracks & BD) kick.trigger();

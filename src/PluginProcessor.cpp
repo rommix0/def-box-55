@@ -77,6 +77,8 @@ void DefBoxProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce::MidiB
     }
 
     engine.setParams(readParams());
+    if (pendingClear.exchange(0) > 0) engine.clearPattern();
+    if (pendingReset.exchange(0) > 0) engine.resetPattern();
     for (int k = pendingStart.exchange(0); k > 0; --k) engine.pressStart();
     for (int k = pendingStop.exchange(0); k > 0; --k) engine.pressStop();
 

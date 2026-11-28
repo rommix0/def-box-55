@@ -90,6 +90,17 @@ int main()
         renderPeak(s2, 1);
         s2.requestStart();
         CHECK(renderPeak(s2, 40) < 1e-6f, "current save: an emptied rhythm stays empty");
+
+        // CLEAR and RESET act on the selected rhythm, applied on the audio thread.
+        DefBoxProcessor c;
+        c.prepareToPlay(44100, 512);
+        c.apvts.getParameter("hihat")->setValueNotifyingHost(0.0f);
+        renderPeak(c, 1);
+        c.requestClear();
+        c.requestStart();
+        CHECK(renderPeak(c, 40) < 1e-6f, "CLEAR silences the selected rhythm");
+        c.requestReset();
+        CHECK(renderPeak(c, 40) > 0.05f, "RESET brings its starter pattern back");
     }
     if (failures) { std::printf("%d FAILURE(S)\n", failures); return 1; }
     std::printf("ALL PASS\n");

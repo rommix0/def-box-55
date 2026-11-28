@@ -272,6 +272,10 @@ The keyboard gets shortcuts: Space = START, Enter = STOP.
   7 Shuffle and 8 Slow blues (7 and 8 are 12-step); B is a busier take on A. Saves from before this change get
   their empty slots filled on load. Saves made since are marked and keep a slot the user emptied.
 - MIDI note map and the velocity-100 accent threshold as above.
+- CLEAR and RESET buttons (added 2026-11-27 by user request; the original had neither):
+  - CLEAR empties the rhythm selected on the dial; RESET restores its starter pattern.
+  - Both act on the selected variation, or on A and B when Variation is AB.
+  - Each asks for confirmation first, and is applied on the audio thread like START/STOP.
 
 ## Left to the builder
 
