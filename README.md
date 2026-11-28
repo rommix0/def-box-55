@@ -1,6 +1,6 @@
 # Def Box 55
 
-An analog-style rhythm machine for Windows, as a standalone app and a VST3 instrument. It is
+An analog-style rhythm machine for Windows and Linux, as a standalone app and a VST3 instrument. It is
 inspired by the **Boss DR-55 Dr. Rhythm** (1979). The four voices are circuit-based models built
 from the original's service-manual schematics, then tuned against recordings of a real unit and by
 ear. The sequencer behaves like the original's: four tracks, eight rhythms, A/B variations and
@@ -88,17 +88,43 @@ enabled an output, a voice set to OWN stays on the main mix, so nothing goes sil
 
 ## Install
 
-From a release zip (`DefBox55-<version>-win64.zip`):
+### Windows
+
+From `DefBox55-<version>-win64.zip`:
 
 - **VST3:** copy the whole `Def Box 55.vst3` folder to `C:\Program Files\Common Files\VST3`, then
   rescan plugins in your DAW.
 - **Standalone:** `Def Box 55.exe` runs from anywhere. Pick the audio and MIDI devices under
   Options.
 
+### Linux
+
+From `DefBox55-<version>-linux-x64.tar.gz`:
+
+```
+tar xzf DefBox55-<version>-linux-x64.tar.gz
+mkdir -p ~/.vst3
+cp -r "DefBox55-<version>-linux-x64/Def Box 55.vst3" ~/.vst3/
+```
+
+- **VST3:** the copy above puts it in `~/.vst3`, where Linux DAWs look. Then rescan plugins.
+- **Standalone:** `Def Box 55` runs from anywhere. Pick the audio (ALSA or JACK) and MIDI devices
+  under Options.
+- **Requirements:**
+  - a 64-bit x86 system with glibc 2.38 or newer: Ubuntu 23.10/24.04 or later, Fedora 39 or later,
+    Debian 13;
+  - an X11 or XWayland desktop;
+  - fontconfig, FreeType and ALSA, which desktop systems already have. The C++ runtime is built in.
+- **Not yet tested:** the Linux build has only been tested on a virtual screen. Sound output and
+  loading in a Linux DAW haven't been tested yet.
+
 ## Building from source
 
-You need Windows 10 or later, Visual Studio 2022 (or its Build Tools), CMake 3.22+ and git. JUCE
-9.0.6 is downloaded automatically on the first configure.
+JUCE 9.0.6 is downloaded automatically on the first configure.
+
+### Windows
+
+You need Windows 10 or later, Visual Studio 2022 (or its Build Tools), CMake 3.22+ and git.
 
 ```
 cmake -S . -B build -G "Visual Studio 17 2022" -A x64
@@ -118,7 +144,29 @@ cmake --build build --config Release --target dist
 
 It builds both, then writes `dist/DefBox55-<version>-win64/` and its `.zip`.
 
+### Linux
+
+Ubuntu 24.04 (also works in WSL 2). You need g++, CMake 3.22+, git and JUCE's Linux development
+packages:
+
+```
+sudo apt install build-essential cmake git libasound2-dev libjack-jackd2-dev \
+    libfreetype-dev libfontconfig1-dev libx11-dev libxcomposite-dev libxcursor-dev \
+    libxext-dev libxinerama-dev libxrandr-dev libxrender-dev
+cmake -S . -B build-linux -DCMAKE_BUILD_TYPE=Release
+cmake --build build-linux --target DefBox55_Standalone DefBox55_VST3 -j
+cmake --build build-linux --target dist -j
+```
+
+- The VST3 is copied to `~/.vst3` after each build. Add `-DDEFBOX_COPY_VST3=OFF` to the first
+  `cmake` command to skip that.
+- `dist` writes `dist/DefBox55-<version>-linux-x64/` and its `.tar.gz`.
+- Release binaries built on an older distro would also run on older systems: glibc is backwards
+  compatible but not forwards.
+
 ## Tests
+
+Windows:
 
 ```
 cmake --build build --config Release --target engine_tests processor_smoke
@@ -128,11 +176,21 @@ python -P tools/check_icon.py
 python -P tools/check_dist.py
 ```
 
+Linux (`xvfb-run` gives the smoke test a virtual screen):
+
+```
+cmake --build build-linux --target engine_tests processor_smoke -j
+build-linux/engine_tests
+xvfb-run -a build-linux/processor_smoke_artefacts/Release/processor_smoke
+DEFBOX_BUILD=build-linux python3 tools/check_dist.py
+```
+
 - `engine_tests` covers the sequencer, voice levels, pitches and decays against the service
   manual's specs, and host sync.
 - `processor_smoke` runs the real plugin with a fake DAW transport.
-- `check_icon.py` needs Pillow. `check_dist.py` checks the zip made by the `dist` target. The
-  `dist` target only runs with `--config Release`.
+- `check_icon.py` (Windows only) needs Pillow.
+- `check_dist.py` checks the archive the `dist` target made for the platform it runs on.
+- The `dist` target only runs as a Release build.
 - `tools/compare.py` and `tools/voicefit.py` compare and fit the voice models against reference
   recordings. Those recordings aren't included.
 

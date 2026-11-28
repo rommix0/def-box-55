@@ -5,3 +5,4 @@ build/
 __pycache__/
 dist/
 session_memory.json
+build-linux/
