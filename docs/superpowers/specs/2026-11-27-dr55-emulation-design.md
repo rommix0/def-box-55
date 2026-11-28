@@ -288,6 +288,12 @@ The keyboard gets shortcuts: Space = START, Enter = STOP.
     clear space below it before the orange rule (panel top border slimmed to 4 px to fit). Beside it, the model number "55" in bold slanted
     orange, the logo's height, with the logo's four speed-stripes cut through it at the same heights
     (chosen from four styles).
+  - Credits, bottom left: the Myrtle mascot decal (assets/myrtle_decal.svg, embedded, drawn as
+    line art on an off-white disc), "(c) 2026 Anthony C. Bartman (@rommix0)", a clickable link to
+    https://github.com/rommix0/def-box-55 and "AGPLv3 - provided without warranty". This is the
+    AGPL's "Appropriate Legal Notices" for an interactive program: copyright, no warranty, the
+    licence, and where the source is. The repo is private for now, so the link only works for its
+    owner until it is made public.
   - Font: Bahnschrift (DIN-style, ships with Windows 10+). A macOS or VST build should embed an
     OFL-licensed font instead.
 - CLEAR and RESET buttons (added 2026-11-27 by user request; the original had neither):

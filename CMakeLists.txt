@@ -21,7 +21,7 @@ target_link_libraries(engine_tests PRIVATE defbox_engine)
 set_target_properties(engine_tests PROPERTIES RUNTIME_OUTPUT_DIRECTORY ${CMAKE_BINARY_DIR})
 
 # Panel artwork compiled into the program (BinaryData::defbox_logo_svg).
-juce_add_binary_data(DefBoxAssets SOURCES assets/defbox_logo.svg)
+juce_add_binary_data(DefBoxAssets SOURCES assets/defbox_logo.svg assets/myrtle_decal.svg)
 
 juce_add_plugin(DefBox55
     COMPANY_NAME "Def"

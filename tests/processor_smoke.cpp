@@ -31,6 +31,8 @@ int main()
             const auto b = logo->getDrawableBounds();
             CHECK(b.getWidth() > 7.0f * b.getHeight(), "logo is the wide DEF BOX wordmark");
         }
+        auto decal = juce::Drawable::createFromImageData(BinaryData::myrtle_decal_svg, BinaryData::myrtle_decal_svgSize);
+        CHECK(decal != nullptr, "embedded Myrtle decal loads");
     }
     {
         DefBoxProcessor p;

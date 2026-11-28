@@ -59,6 +59,9 @@ private:
     void confirmPatternAction(bool reset);
 
     std::unique_ptr<juce::Drawable> logo; // embedded assets/defbox_logo.svg, recoloured for the dark panel
+    juce::Image decal;                    // Myrtle sticker, rendered once from assets/myrtle_decal.svg
+    juce::HyperlinkButton sourceLink { "github.com/rommix0/def-box-55",
+                                       juce::URL("https://github.com/rommix0/def-box-55") };
     bool ledOn = false;
     juce::Rectangle<int> ledArea { 252, 104, 16, 16 };
 

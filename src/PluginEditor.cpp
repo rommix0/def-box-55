@@ -150,6 +150,24 @@ DefBoxEditor::DefBoxEditor(DefBoxProcessor& p)
     logo = juce::Drawable::createFromImageData(BinaryData::defbox_logo_svg, BinaryData::defbox_logo_svgSize);
     if (logo != nullptr) logo->replaceColour(juce::Colour(0xff1a1a1a), kInk); // drawn near-black in the file
 
+    // Myrtle decal: black line art on an off-white disc, like a sticker. The SVG is large and
+    // detailed, so it is drawn once here (at 3x for sharp HiDPI) and the image reused in paint().
+    if (auto art = juce::Drawable::createFromImageData(BinaryData::myrtle_decal_svg, BinaryData::myrtle_decal_svgSize)) {
+        constexpr int px = 120;
+        decal = juce::Image(juce::Image::ARGB, px, px, true);
+        juce::Graphics dg(decal);
+        dg.setColour(kInk);
+        dg.fillEllipse(juce::Rectangle<float>((float)px, (float)px).reduced(px * 0.09f)); // the art's circle is r = 1092/1200
+        art->drawWithin(dg, juce::Rectangle<float>((float)px, (float)px), juce::RectanglePlacement::centred, 1.0f);
+    }
+
+    // Credits and the AGPL notices (copyright, licence, no warranty, where the source is).
+    sourceLink.setFont(labelFont(10.5f, false), false, juce::Justification::centredLeft);
+    sourceLink.setColour(juce::HyperlinkButton::textColourId, kOrange);
+    sourceLink.setTooltip("Source code (opens in your browser)");
+    sourceLink.setWantsKeyboardFocus(false);
+    addAndMakeVisible(sourceLink);
+
     for (auto* s : { &volume, &tempo, &tone, &accent }) setupKnob(*s);
     volumeAtt = std::make_unique<SA>(p.apvts, "volume", volume);
     tempoAtt = std::make_unique<SA>(p.apvts, "tempo", tempo);
@@ -215,6 +233,7 @@ void DefBoxEditor::resized()
     mode.setBounds(x, 222, 150, h);
     sound.setBounds(x, 292, w, h);
 
+    sourceLink.setBounds(72, 360, 190, 13);
     clearButton.setBounds(560, 236, 80, 24);
     resetButton.setBounds(650, 236, 80, 24);
     startButton.setBounds(560, 286, 80, 62);
@@ -322,6 +341,16 @@ void DefBoxEditor::paint(juce::Graphics& g)
     };
     bracket(0, 5, "16 STEP", dialAngle(4.3f), kDialBrackets + 34.0f);
     bracket(6, 7, "12 STEP", dialAngle(6.5f), kDialBrackets + 16.0f);
+
+    // Credits, bottom left: Myrtle decal, copyright, source link (a component), licence.
+    if (decal.isValid())
+        g.drawImage(decal, juce::Rectangle<float>(24.0f, 342.0f, 42.0f, 42.0f), juce::RectanglePlacement::centred);
+    g.setColour(kInk);
+    g.setFont(labelFont(10.5f));
+    g.drawText(juce::String::fromUTF8("\xc2\xa9 2026 Anthony C. Bartman (@rommix0)"), 72, 346, 200, 13, juce::Justification::centredLeft);
+    g.setColour(kDim);
+    g.setFont(labelFont(10.0f, false));
+    g.drawText(juce::String::fromUTF8("AGPLv3 \xc2\xb7 provided without warranty"), 72, 374, 200, 12, juce::Justification::centredLeft);
 
     // Key labels above START / STOP, and the keyboard shortcuts below.
     g.setColour(kInk);
