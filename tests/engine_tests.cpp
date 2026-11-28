@@ -214,8 +214,148 @@ TEST(test_rhythm_switch_resets)
     }
 }
 
+// ---------------------------------------------------------------- Voices
+#include "Voices.h"
+#include <filesystem>
+#include <fstream>
+
+namespace {
+std::filesystem::path g_buildDir = "build"; // set from argv[0] in main
+
+template <class V>
+std::vector<float> renderHit(V& v, double sr, int n)
+{
+    v.prepare(sr);
+    v.trigger();
+    std::vector<float> out(n);
+    for (auto& x : out) x = v.next();
+    return out;
+}
+
+float peakAbs(const std::vector<float>& x)
+{
+    float p = 0;
+    for (float s : x) p = std::max(p, std::fabs(s));
+    return p;
+}
+
+int onsetIndex(const std::vector<float>& x)
+{
+    const float thr = 0.05f * peakAbs(x);
+    for (size_t i = 0; i < x.size(); ++i) if (std::fabs(x[i]) > thr) return (int)i;
+    return 0;
+}
+
+// Onset (first sample above 5% of peak) to the last sample above 10% of peak (-20 dB).
+double decayMs(const std::vector<float>& x, double sr)
+{
+    const float thr = 0.1f * peakAbs(x);
+    int last = 0;
+    for (size_t i = 0; i < x.size(); ++i) if (std::fabs(x[i]) > thr) last = (int)i;
+    return (last - onsetIndex(x)) * 1000.0 / sr;
+}
+
+// Strongest frequency in [lo, hi]: naive Hann-windowed DFT from onset, 1 Hz steps (10 Hz above 2 kHz).
+double peakHz(const std::vector<float>& x, double sr, double lo, double hi)
+{
+    const int start = onsetIndex(x);
+    const float thr = 0.001f * peakAbs(x);
+    int end = start;
+    for (size_t i = start; i < x.size(); ++i) if (std::fabs(x[i]) > thr) end = (int)i + 1;
+    const int n = std::max(1, end - start);
+    std::vector<double> w(n);
+    for (int i = 0; i < n; ++i) w[i] = x[start + i] * (0.5 - 0.5 * std::cos(2 * 3.141592653589793 * i / n));
+    double best = lo, bestMag = -1;
+    for (double f = lo; f <= hi; f += (f < 2000 ? 1.0 : 10.0)) {
+        const double dw = 2 * 3.141592653589793 * f / sr;
+        double re = 0, im = 0, c = 1, s = 0;
+        const double cd = std::cos(dw), sd = std::sin(dw);
+        for (int i = 0; i < n; ++i) {
+            re += w[i] * c; im -= w[i] * s;
+            const double c2 = c * cd - s * sd; s = s * cd + c * sd; c = c2;
+        }
+        const double mag = re * re + im * im;
+        if (mag > bestMag) { bestMag = mag; best = f; }
+    }
+    return best;
+}
+
+void writeWav16(const std::filesystem::path& path, const std::vector<float>& x, int sr)
+{
+    std::ofstream f(path, std::ios::binary);
+    auto u32 = [&](uint32_t v) { f.write(reinterpret_cast<const char*>(&v), 4); };
+    auto u16 = [&](uint16_t v) { f.write(reinterpret_cast<const char*>(&v), 2); };
+    const uint32_t bytes = (uint32_t)x.size() * 2;
+    f.write("RIFF", 4); u32(36 + bytes); f.write("WAVEfmt ", 8);
+    u32(16); u16(1); u16(1); u32(sr); u32(sr * 2); u16(2); u16(16);
+    f.write("data", 4); u32(bytes);
+    for (float s : x) u16((uint16_t)(int16_t)std::lround(std::clamp(s, -1.0f, 1.0f) * 32767.0f));
+}
+
+template <class V>
+void checkVoiceSpec(const char* name, double sr, double fLo, double fHi, double bandLo, double bandHi, double dLo, double dHi)
+{
+    V v;
+    auto x = renderHit(v, sr, (int)(0.5 * sr));
+    const double f = peakHz(x, sr, bandLo, bandHi), d = decayMs(x, sr);
+    std::printf("     %s @%g: peak %.0f Hz, decay %.1f ms, level %.2f\n", name, sr, f, d, peakAbs(x));
+    CHECK(f >= fLo && f <= fHi, std::string(name) + " pitch");
+    CHECK(d >= dLo && d <= dHi, std::string(name) + " decay");
+}
+
+void checkAllSpecs(double sr)
+{
+    checkVoiceSpec<Kick>("kick", sr, 55, 71, 30, 120, 25, 55);
+    checkVoiceSpec<Snare>("snare", sr, 286, 370, 200, 500, 55, 100);
+    checkVoiceSpec<Rim>("rim", sr, 1200, 1500, 800, 2500, 5, 10);
+    checkVoiceSpec<HiHat>("hat", sr, 7500, 9500, 5000, 12000, 35, 70);
+}
+
+template <class V>
+void checkRetrigger(const char* name)
+{
+    V v;
+    v.prepare(44100);
+    bool ok = true;
+    for (int i = 0; i < 44100; ++i) {
+        if (i % 10 == 0) v.trigger();
+        const float y = v.next();
+        if (!std::isfinite(y) || std::fabs(y) >= 2.0f) { ok = false; break; }
+    }
+    CHECK(ok, std::string(name) + " stays finite and below 2.0 under retrigger");
+}
+}
+
+TEST(test_kick_spec) { checkVoiceSpec<Kick>("kick", 44100, 55, 71, 30, 120, 25, 55); }
+TEST(test_snare_spec) { checkVoiceSpec<Snare>("snare", 44100, 286, 370, 200, 500, 55, 100); }
+TEST(test_rim_spec) { checkVoiceSpec<Rim>("rim", 44100, 1200, 1500, 800, 2500, 5, 10); }
+TEST(test_hat_spec) { checkVoiceSpec<HiHat>("hat", 44100, 7500, 9500, 5000, 12000, 35, 70); }
+TEST(test_voices_96k) { checkAllSpecs(96000); checkAllSpecs(48000); }
+
+TEST(test_retrigger_bounded)
+{
+    checkRetrigger<Kick>("kick");
+    checkRetrigger<Snare>("snare");
+    checkRetrigger<Rim>("rim");
+    checkRetrigger<HiHat>("hat");
+}
+
+TEST(test_render_wavs)
+{
+    const auto dir = g_buildDir / "renders";
+    std::filesystem::create_directories(dir);
+    const int sr = 44100, n = sr / 2;
+    { Kick v;  writeWav16(dir / "kick.wav", renderHit(v, sr, n), sr); }
+    { Snare v; writeWav16(dir / "snare.wav", renderHit(v, sr, n), sr); }
+    { Rim v;   writeWav16(dir / "rim.wav", renderHit(v, sr, n), sr); }
+    { HiHat v; writeWav16(dir / "hat.wav", renderHit(v, sr, n), sr); }
+    CHECK(std::filesystem::exists(dir / "hat.wav"), "renders written");
+}
+
 int main(int argc, char** argv)
 {
+    // engine_tests.exe lives in build/<Config>/; renders go to build/renders.
+    g_buildDir = std::filesystem::absolute(argv[0]).parent_path().parent_path();
     const char* filter = argc > 1 ? argv[1] : nullptr;
     int ran = 0;
     for (auto& t : registry()) {
