@@ -287,3 +287,20 @@ The keyboard gets shortcuts: Space = START, Enter = STOP.
   ranges above.
 - Panel artwork and dimensions.
 - JUCE version (latest stable tag at build time, pinned).
+
+## Next: the VST3 build (noted 2026-11-27, not started)
+
+Planned for the VST3 phase; neither is built yet.
+
+- **Sync to host.** Tempo follows the host's BPM, and START/STOP follow the host transport, with
+  steps locked to the host's bar position. 16-step rhythms are 16th notes; the 12-step rhythms
+  (7 and 8) are triplets over one bar. The standalone app keeps its own Tempo knob and buttons,
+  since there is no host to follow.
+- **Multi-out routing.** Each sound (BD, SD, RS, HH) can be sent to its own output bus, so the
+  host can put each on a separate mixer channel. The main stereo mix stays as it is for anyone
+  not using the extra outputs.
+  - Open question: whether the accent boost, Tone and Volume apply to the separate outputs too,
+    or only to the main mix.
+
+Open item found while tuning: the hi-hat peaks about 2 ms after onset; the recording's peaks at
+about 8 ms.
