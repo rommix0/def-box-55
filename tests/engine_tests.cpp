@@ -464,6 +464,44 @@ TEST(test_block_size_invariance)
     CHECK(peakAbs(runs[0]) > 0.1f, "pattern actually played");
 }
 
+TEST(test_output_headroom)
+{
+    // Worst case: every track on every step, hat on every step, Volume and Accent at max.
+    EngineParams p; p.volume = 1; p.accent = 1; p.tempo = 1; p.hihat = HatMode::Sixteenth;
+    auto e = makeEngine(p);
+    for (int s = 0; s < 16; ++s) e.seq.mem[s] = BD | SD | RS | AC;
+    e.pressStart();
+    CHECK(peakAbs(renderEngine(e, 88200)) <= 1.0f, "output never exceeds full scale");
+
+    // A single unaccented kick keeps its spec level (below the limiter's knee).
+    p.accent = 0;
+    auto k = makeEngine(p);
+    CHECK_NEAR(peakAbs(renderEngine(k, 4410, {{0, 36, 90}})), 0.50, 0.01, "single kick level unchanged");
+}
+
+TEST(test_beat_light)
+{
+    auto s = makeSeq(1000, 10);
+    CHECK(!s.beatLight(), "dark when stopped");
+    s.start();
+    StepEvent buf[8];
+    s.process(5, buf, 8); // step 0 fires at 0
+    CHECK(s.beatLight(), "lit while the downbeat sounds");
+    s.process(10, buf, 8); // step 1 fires at 10
+    CHECK(!s.beatLight(), "dark on step 1");
+    s.process(30, buf, 8); // steps 2, 3, 4 fire at 20, 30, 40
+    CHECK(s.beatLight(), "lit on step 4");
+
+    s.setRhythm(6); // 12-step: beats every 3 steps
+    s.process(40, buf, 8); // steps 0..3
+    CHECK(s.beatLight(), "12-step: lit on step 3");
+
+    s.setWriteMode(true);
+    CHECK(s.beatLight(), "write mode: lit when the step to write is on the beat");
+    s.writePress(false, BD);
+    CHECK(!s.beatLight(), "write mode: dark off the beat");
+}
+
 TEST(test_mem_hex_roundtrip)
 {
     Sequencer a;

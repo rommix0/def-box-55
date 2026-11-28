@@ -224,9 +224,7 @@ bool DefBoxEditor::keyPressed(const juce::KeyPress& key)
 
 void DefBoxEditor::timerCallback()
 {
-    const int step = processor.uiStep.load();
-    const int beat = processor.uiStepCount.load() == 12 ? 3 : 4;
-    const bool on = processor.uiRunning.load() && step >= 0 && step % beat == 0;
+    const bool on = processor.uiBeatLight.load();
     if (on != ledOn) {
         ledOn = on;
         repaint(ledArea.expanded(6));

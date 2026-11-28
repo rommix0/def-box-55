@@ -33,8 +33,8 @@ public:
     // Panel interface (message thread).
     void requestStart() { ++pendingStart; }
     void requestStop() { ++pendingStop; }
-    std::atomic<int> uiStep { -1 }, uiStepCount { 16 };
-    std::atomic<bool> uiRunning { false };
+    std::atomic<int> uiStep { -1 };
+    std::atomic<bool> uiRunning { false }, uiBeatLight { false };
 
     juce::AudioProcessorValueTreeState apvts;
 

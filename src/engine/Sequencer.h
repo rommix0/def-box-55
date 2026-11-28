@@ -36,6 +36,9 @@ public:
 
     int stepCount() const { return rhythm >= 6 ? 12 : 16; } // panel positions 7 and 8 are 12-step
     int currentStep() const { return step; }
+    // Tempo LED: lit on beat steps (every 4th, or 3rd in 12-step rhythms). Playing: the step that
+    // last sounded. Write mode: the step about to be written.
+    bool beatLight() const;
     bool variationB() const { return varB; }
     bool running() const { return isRunning; }
     bool writeMode() const { return isWriteMode; }
@@ -55,7 +58,7 @@ private:
     double periodSamples = 4410.0;
     long long now = 0;                    // samples processed so far
     double nextTickAt = 0.0, lastTickAt = 0.0; // absolute sample times, so block size never matters
-    int rhythm = 0, step = 0;
+    int rhythm = 0, step = 0, lastFired = -1;
     bool varB = false, isRunning = false, isWriteMode = false;
     Variation variation = Variation::A;
     HatMode hatMode = HatMode::Sixteenth;

@@ -27,6 +27,7 @@ void Sequencer::setStepPeriodMs(double ms)
 void Sequencer::resetPosition()
 {
     step = 0;
+    lastFired = -1;
     varB = variation == Variation::B;
 }
 
@@ -89,12 +90,20 @@ int Sequencer::process(int numSamples, StepEvent* out, int maxOut)
             const bool hat = hatMode == HatMode::Sixteenth || (hatMode == HatMode::Eighth && step % 2 == 0);
             out[n++] = {offset, (uint8_t)(mem[currentAddress()] & 0x0F), hat};
         }
+        lastFired = step;
         advance();
         lastTickAt = std::max(nextTickAt, (double)(now + offset));
         nextTickAt = lastTickAt + periodSamples;
     }
     now += numSamples;
     return n;
+}
+
+bool Sequencer::beatLight() const
+{
+    const int beat = stepCount() == 12 ? 3 : 4;
+    if (isWriteMode) return step % beat == 0;
+    return isRunning && lastFired >= 0 && lastFired % beat == 0;
 }
 
 void Sequencer::loadStarterPatterns()

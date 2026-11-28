@@ -1,4 +1,5 @@
 #pragma once
+#include <cmath>
 
 namespace defbox {
 
@@ -12,7 +13,10 @@ struct OutputStage {
         const float g = 1.0f + boost * accentMax;
         boost *= boostDecay;
         lp += toneCoef * (x * g - lp);
-        return lp * volumeGain;
+        // Soft knee above 0.8 so dense accented patterns at full Volume never pass full scale;
+        // single hits (peak <= 0.5) are untouched.
+        const float y = lp * volumeGain, a = std::fabs(y);
+        return a <= 0.8f ? y : std::copysign(0.8f + 0.2f * std::tanh((a - 0.8f) / 0.2f), y);
     }
 
 private:

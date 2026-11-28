@@ -86,7 +86,7 @@ void DefBoxProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce::MidiB
 
     uiRunning = engine.seq.running();
     uiStep = engine.seq.running() || engine.seq.writeMode() ? engine.seq.currentStep() : -1;
-    uiStepCount = engine.seq.stepCount();
+    uiBeatLight = engine.seq.beatLight();
 }
 
 void DefBoxProcessor::getStateInformation(juce::MemoryBlock& dest)
