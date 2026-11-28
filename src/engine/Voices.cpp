@@ -6,35 +6,61 @@ namespace defbox {
 
 namespace {
 constexpr double kPi = 3.14159265358979323846;
-constexpr float kDrive = 0.7f; // soft clip: near-linear for one hit, saturates when hits pile up
-const float kDriveNorm = std::tanh(kDrive);
+constexpr double kPulseMs = 10.0;
 
 // Spec-table levels (Vpp x 0.38): BD 1.3, SD 1.2, RS 0.9, HH 1.2.
 constexpr float kLevelBD = 0.50f, kLevelSD = 0.46f, kLevelRS = 0.35f, kLevelHH = 0.46f;
 
-// Starting values, tuned against the reference recordings (see tools/compare.py).
-constexpr double kPulseMs = 10.0;
-constexpr double kKickHz = 60.0, kKickTauMs = 16.5, kKickEdgeMs = 1.0;
-constexpr double kSnareHz = 320.0, kSnareToneTauMs = 15.0, kSnareEdgeMs = 1.0;
-constexpr double kSnareNoiseHpHz = 3000.0, kSnareNoiseTauMs = 26.0;
-constexpr float kSnareToneMix = 0.25f; // tone peak sits at a third of the noise peak
-constexpr double kRimHz = 1330.0, kRimTauMs = 3.0, kRimEdgeMs = 0.2;
-constexpr double kRimClickHpHz = 2000.0, kRimClickTauMs = 0.4;
-constexpr float kRimClickMix = 0.3f;
-constexpr double kHatHz = 8400.0, kHatQ = 3.0, kHatTauMs = 21.7;
-
-// Render one hit through raw() to find its peak, then return the voice to silence.
-template <class V> float measurePeak(V& v, double sr)
-{
-    v.reset();
-    v.trigger();
-    float peak = 1e-9f;
-    for (int i = 0, n = (int)(0.3 * sr); i < n; ++i) peak = std::max(peak, std::fabs(v.raw()));
-    v.reset();
-    return peak;
+// Constants fitted to the reference recordings (1/3-octave spectrum, -20/-40 dB decay and
+// spectral centroid), with each pitch held to the recording. See tools/compare.py.
+namespace kick {
+constexpr double hz = 61.09, tauMs = 7.742, edgeMs = 1.0, clickMs = 0.05, thumpHz = 10.91;
+constexpr float drive = 2.129f, clickMix = 0.04656f, thumpMix = 0.05696f;
+}
+namespace snare {
+constexpr double hz = 318.8, toneTauMs = 37.93, edgeMs = 1.0, hpHz = 1076.0, lpHz = 15100.0, noiseTauMs = 36.5,
+                 thumpHz = 715.4;
+constexpr float toneMix = 0.1166f, gate = 0.0417f, thumpMix = 0.8689f, drive = 0.7f;
+}
+namespace rim {
+constexpr double hz = 1350.0, tauMs = 3.224, edgeMs = 0.2, bodyHz = 353.0, bodyTauMs = 4.073, clickHpHz = 339.9,
+                 clickTauMs = 1.634, thumpHz = 5.252;
+constexpr float bodyMix = 0.04463f, clickMix = 1.158f, thumpMix = 0.016f, drive = 0.7f;
+}
+namespace hat {
+constexpr double hz = 8379.0, q = 1.722, tauMs = 40.53, thumpHz = 34.78;
+constexpr float gate = 0.2129f, thumpMix = 0.0805f, drive = 0.7f;
 }
 
 int pulseSamples(double sr) { return (int)std::lround(kPulseMs * 0.001 * sr); }
+}
+
+// Three offline passes over one hit: normalise each part, then the core mix, then the output.
+template <class V> void calibrate(V& v, double sr)
+{
+    const int n = (int)(0.4 * sr);
+    v.partGain = { 1, 1, 1, 1 };
+    v.coreGain = v.outGain = 1.0f;
+    v.driveNorm = std::tanh(v.drive);
+
+    VoiceBase::Parts peak {};
+    v.reset(); v.trigger();
+    for (int i = 0; i < n; ++i) {
+        const auto p = v.parts();
+        for (int k = 0; k < VoiceBase::kMaxParts; ++k) peak[k] = std::max(peak[k], std::fabs(p[k]));
+    }
+    for (int k = 0; k < VoiceBase::kMaxParts; ++k) v.partGain[k] = peak[k] > 0 ? 1.0f / peak[k] : 0.0f;
+
+    float corePeak = 1e-9f;
+    v.reset(); v.trigger();
+    for (int i = 0; i < n; ++i) corePeak = std::max(corePeak, std::fabs(v.core(v.parts())));
+    v.coreGain = 1.0f / corePeak;
+
+    float outPeak = 1e-9f;
+    v.reset(); v.trigger();
+    for (int i = 0; i < n; ++i) outPeak = std::max(outPeak, std::fabs(v.next()));
+    v.outGain = v.level / outPeak;
+    v.reset();
 }
 
 // Building blocks ------------------------------------------------------------
@@ -42,20 +68,37 @@ int pulseSamples(double sr) { return (int)std::lround(kPulseMs * 0.001 * sr); }
 void Resonator::set(double sr, double hz, double tauMs)
 {
     const double r = std::exp(-1.0 / (tauMs * 0.001 * sr));
-    a1 = (float)(2.0 * r * std::cos(2.0 * kPi * hz / sr));
+    a1 = (float)(2.0 * r * std::cos(2.0 * kPi * std::min(hz, 0.45 * sr) / sr));
     a2 = (float)(r * r);
+}
+
+namespace {
+struct Rbj { double c, al, a0; };
+Rbj rbj(double sr, double hz, double q)
+{
+    const double w = 2.0 * kPi * std::min(hz, 0.45 * sr) / sr;
+    const double al = std::sin(w) / (2.0 * q);
+    return { std::cos(w), al, 1.0 + al };
+}
 }
 
 void Biquad::highpass(double sr, double hz, double q)
 {
-    const double w = 2.0 * kPi * hz / sr, c = std::cos(w), al = std::sin(w) / (2.0 * q), a0 = 1.0 + al;
+    const auto [c, al, a0] = rbj(sr, hz, q);
     b0 = (float)((1.0 + c) / 2.0 / a0); b1 = (float)(-(1.0 + c) / a0); b2 = b0;
+    a1 = (float)(-2.0 * c / a0); a2 = (float)((1.0 - al) / a0);
+}
+
+void Biquad::lowpass(double sr, double hz, double q)
+{
+    const auto [c, al, a0] = rbj(sr, hz, q);
+    b0 = (float)((1.0 - c) / 2.0 / a0); b1 = (float)((1.0 - c) / a0); b2 = b0;
     a1 = (float)(-2.0 * c / a0); a2 = (float)((1.0 - al) / a0);
 }
 
 void Biquad::bandpass(double sr, double hz, double q)
 {
-    const double w = 2.0 * kPi * hz / sr, c = std::cos(w), al = std::sin(w) / (2.0 * q), a0 = 1.0 + al;
+    const auto [c, al, a0] = rbj(sr, hz, q);
     b0 = (float)(al / a0); b1 = 0; b2 = -b0;
     a1 = (float)(-2.0 * c / a0); a2 = (float)((1.0 - al) / a0);
 }
@@ -66,7 +109,13 @@ void OnePoleHP::set(double sr, double tauMs)
     a = (float)(rc / (rc + dt));
 }
 
-void Decay::set(double sr, double tauMs) { k = (float)std::exp(-1.0 / (tauMs * 0.001 * sr)); }
+void OnePoleLP::set(double sr, double hz) { k = (float)(1.0 - std::exp(-2.0 * kPi * hz / sr)); }
+
+void Decay::set(double sr, double tauMs, float gateLevel)
+{
+    k = (float)std::exp(-1.0 / (tauMs * 0.001 * sr));
+    gate = gateLevel;
+}
 
 float VoiceBase::pulse()
 {
@@ -75,73 +124,108 @@ float VoiceBase::pulse()
     return 1.0f;
 }
 
-float VoiceBase::finish(float raw) const { return level * std::tanh(kDrive * gain * raw) / kDriveNorm; }
+float VoiceBase::finish(float core, float thumpRaw) const
+{
+    return outGain * (std::tanh(drive * coreGain * core) / driveNorm + thumpMix * partGain[0] * thumpRaw);
+}
 
-// Kick: the trigger pulse's edges ring a 60 Hz network (Q1/Q2). -------------
+// Kick: the trigger pulse's edges ring a 60 Hz network (Q1/Q2), driven into soft saturation. ---
 void Kick::prepare(double sr)
 {
     pulseLen = pulseSamples(sr);
-    level = kLevelBD;
-    hp.set(sr, kKickEdgeMs);
-    res.set(sr, kKickHz, kKickTauMs);
-    gain = 1.0f / measurePeak(*this, sr);
+    level = kLevelBD; drive = kick::drive; thumpMix = kick::thumpMix;
+    edge.set(sr, kick::edgeMs);
+    click.set(sr, kick::clickMs);
+    res.set(sr, kick::hz, kick::tauMs);
+    thump.set(sr, kick::thumpHz);
+    calibrate(*this, sr);
 }
-float Kick::raw() { return res.process(hp.process(pulse())); }
-void Kick::reset() { pulseLeft = 0; hp.reset(); res.reset(); }
+VoiceBase::Parts Kick::parts()
+{
+    const float p = pulse();
+    return { thump.process(p), res.process(edge.process(p)), click.process(p), 0.0f };
+}
+float Kick::core(const Parts& p) const { return partGain[1] * p[1] + kick::clickMix * partGain[2] * p[2]; }
+void Kick::reset() { pulseLeft = 0; edge.reset(); click.reset(); res.reset(); thump.reset(); }
 
-// Snare: a 320 Hz ringing tone (Q10) under high-passed noise (Q8/Q9 -> Q11). --
+// Snare: a 320 Hz ring (Q10) under steeply high-passed noise (Q8/Q9 -> Q11) with a gated decay. --
 void Snare::prepare(double sr)
 {
     pulseLen = pulseSamples(sr);
-    level = kLevelSD;
-    hp.set(sr, kSnareEdgeMs);
-    tone.set(sr, kSnareHz, kSnareToneTauMs);
-    noiseHp.highpass(sr, kSnareNoiseHpHz, 0.707);
-    env.set(sr, kSnareNoiseTauMs);
-    toneGain = 1.0f; noiseGain = 0.0f;
-    const float tonePeak = measurePeak(*this, sr);
-    toneGain = 0.0f; noiseGain = 1.0f;
-    const float noisePeak = measurePeak(*this, sr);
-    toneGain = kSnareToneMix / tonePeak;
-    noiseGain = (1.0f - kSnareToneMix) / noisePeak;
-    gain = 1.0f / measurePeak(*this, sr);
+    level = kLevelSD; drive = snare::drive; thumpMix = snare::thumpMix;
+    edge.set(sr, snare::edgeMs);
+    tone.set(sr, snare::hz, snare::toneTauMs);
+    hp1.highpass(sr, snare::hpHz, 0.707);
+    hp2.highpass(sr, snare::hpHz, 0.707);
+    lp.lowpass(sr, snare::lpHz, 0.707);
+    env.set(sr, snare::noiseTauMs, snare::gate);
+    thump.set(sr, snare::thumpHz);
+    calibrate(*this, sr);
 }
-float Snare::raw()
+VoiceBase::Parts Snare::parts()
 {
-    const float t = tone.process(std::max(0.0f, hp.process(pulse()))); // D3 passes only the rising edge
-    const float n = noiseHp.process(noise.next()) * env.process();
-    return toneGain * t + noiseGain * n;
+    const float p = pulse();
+    const float t = tone.process(std::max(0.0f, edge.process(p))); // D3 passes only the rising edge
+    const float n = lp.process(hp2.process(hp1.process(noise.next()))) * env.process();
+    return { thump.process(p), t, n, 0.0f };
 }
-void Snare::reset() { pulseLeft = 0; env.v = 0; hp.reset(); tone.reset(); noiseHp.reset(); noise = Noise{}; }
+float Snare::core(const Parts& p) const
+{
+    return snare::toneMix * partGain[1] * p[1] + (1.0f - snare::toneMix) * partGain[2] * p[2];
+}
+void Snare::reset()
+{
+    pulseLeft = 0; env.v = 0; noise = Noise {};
+    edge.reset(); tone.reset(); hp1.reset(); hp2.reset(); lp.reset(); thump.reset();
+}
 
-// Rim: a fast-decaying 1330 Hz ring (Q6) plus a short bright click. ----------
+// Rim: a fast 1350 Hz ring (Q6) with a faint 353 Hz body, plus a short noise click. --------
 void Rim::prepare(double sr)
 {
     pulseLen = pulseSamples(sr);
-    level = kLevelRS;
-    hp.set(sr, kRimEdgeMs);
-    res.set(sr, kRimHz, kRimTauMs);
-    clickHp.highpass(sr, kRimClickHpHz, 0.707);
-    clickEnv.set(sr, kRimClickTauMs);
-    gain = 1.0f / measurePeak(*this, sr);
+    level = kLevelRS; drive = rim::drive; thumpMix = rim::thumpMix;
+    edge.set(sr, rim::edgeMs);
+    ring.set(sr, rim::hz, rim::tauMs);
+    body.set(sr, rim::bodyHz, rim::bodyTauMs);
+    clickHp.highpass(sr, rim::clickHpHz, 0.707);
+    clickEnv.set(sr, rim::clickTauMs);
+    thump.set(sr, rim::thumpHz);
+    calibrate(*this, sr);
 }
-float Rim::raw()
+VoiceBase::Parts Rim::parts()
 {
-    const float ring = res.process(std::max(0.0f, hp.process(pulse()))); // D4 passes only the rising edge
-    const float click = clickHp.process(noise.next()) * clickEnv.process();
-    return ring * 0.05f + kRimClickMix * click;
+    const float p = pulse();
+    const float e = std::max(0.0f, edge.process(p)); // D4 passes only the rising edge
+    const float c = clickHp.process(noise.next()) * clickEnv.process();
+    return { thump.process(p), ring.process(e), body.process(e), c };
 }
-void Rim::reset() { pulseLeft = 0; clickEnv.v = 0; hp.reset(); res.reset(); clickHp.reset(); noise = Noise{}; }
+float Rim::core(const Parts& p) const
+{
+    return partGain[1] * p[1] + rim::bodyMix * partGain[2] * p[2] + rim::clickMix * partGain[3] * p[3];
+}
+void Rim::reset()
+{
+    pulseLeft = 0; clickEnv.v = 0; noise = Noise {};
+    edge.reset(); ring.reset(); body.reset(); clickHp.reset(); thump.reset();
+}
 
-// Hi-hat: noise rings the 45 mH / 0.0068 uF tank (Q7) at about 8.4 kHz. -------
+// Hi-hat: noise rings the 45 mH / 0.0068 uF tank (Q7) near 8.4 kHz, gated decay (Q12). -----
 void HiHat::prepare(double sr)
 {
-    level = kLevelHH;
-    bp.bandpass(sr, std::min(kHatHz, 0.45 * sr), kHatQ);
-    env.set(sr, kHatTauMs);
-    gain = 1.0f / measurePeak(*this, sr);
+    pulseLen = pulseSamples(sr);
+    level = kLevelHH; drive = hat::drive; thumpMix = hat::thumpMix;
+    bp1.bandpass(sr, hat::hz, hat::q);
+    bp2.bandpass(sr, hat::hz, hat::q);
+    env.set(sr, hat::tauMs, hat::gate);
+    thump.set(sr, hat::thumpHz);
+    calibrate(*this, sr);
 }
-float HiHat::raw() { return bp.process(noise.next()) * env.process(); }
-void HiHat::reset() { env.v = 0; bp.reset(); noise = Noise{}; }
+VoiceBase::Parts HiHat::parts()
+{
+    const float p = pulse();
+    return { thump.process(p), bp2.process(bp1.process(noise.next())) * env.process(), 0.0f, 0.0f };
+}
+float HiHat::core(const Parts& p) const { return partGain[1] * p[1]; }
+void HiHat::reset() { pulseLeft = 0; env.v = 0; noise = Noise {}; bp1.reset(); bp2.reset(); thump.reset(); }
 
 } // namespace defbox

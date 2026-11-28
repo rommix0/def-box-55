@@ -1,4 +1,5 @@
 #pragma once
+#include <array>
 #include <cstdint>
 
 namespace defbox {
@@ -13,10 +14,11 @@ struct Resonator {
     void reset() { y1 = y2 = 0; }
 };
 
-// RBJ biquad (high-pass or band-pass, constant 0 dB peak).
+// RBJ biquad (high-pass, low-pass, or band-pass with 0 dB peak).
 struct Biquad {
     float b0 = 1, b1 = 0, b2 = 0, a1 = 0, a2 = 0, z1 = 0, z2 = 0;
     void highpass(double sr, double hz, double q);
+    void lowpass(double sr, double hz, double q);
     void bandpass(double sr, double hz, double q);
     float process(float x) { const float y = b0 * x + z1; z1 = b1 * x - a1 * y + z2; z2 = b2 * x - a2 * y; return y; }
     void reset() { z1 = z2 = 0; }
@@ -30,11 +32,24 @@ struct OnePoleHP {
     void reset() { xPrev = y = 0; }
 };
 
-// Exponential decay envelope, restarted to 1 by trigger().
+struct OnePoleLP {
+    float k = 1, y = 0;
+    void set(double sr, double hz);
+    float process(float x) { y += k * (x - y); return y; }
+    void reset() { y = 0; }
+};
+
+// Exponential decay restarted to 1 by a hit. With gate > 0 it closes early, like a
+// VCA transistor reaching cutoff: out = max(0, (e - gate) / (1 - gate)).
 struct Decay {
-    float k = 0, v = 0;
-    void set(double sr, double tauMs);
-    float process() { const float o = v; v *= k; return o; }
+    float k = 0, v = 0, gate = 0;
+    void set(double sr, double tauMs, float gateLevel = 0.0f);
+    float process()
+    {
+        const float o = gate > 0.0f ? (v > gate ? (v - gate) / (1.0f - gate) : 0.0f) : v;
+        v *= k;
+        return o;
+    }
 };
 
 struct Noise {
@@ -42,61 +57,75 @@ struct Noise {
     float next() { s ^= s << 13; s ^= s >> 17; s ^= s << 5; return (float)(int32_t)s * (1.0f / 2147483648.0f); }
 };
 
-// Shared voice plumbing: the 10 ms trigger pulse, peak calibration and the soft clip.
+// Shared voice plumbing.
+// A voice is made of parts. Part 0 is always the "thump": the 10 ms trigger pulse leaking
+// into the output, low-passed. The other parts are mixed into a core signal, soft-clipped,
+// then the thump is added. prepare() renders one hit offline to set every gain, so each part
+// is normalised and a single hit peaks at the spec-table level at any sample rate.
 class VoiceBase {
+public:
+    static constexpr int kMaxParts = 4;
+    using Parts = std::array<float, kMaxParts>;
+
 protected:
     float pulse(); // 1 while the trigger pulse is high
-    float finish(float raw) const;
+    float finish(float core, float thumpRaw) const;
+    template <class V> friend void calibrate(V&, double);
+
+    Parts partGain { 1, 1, 1, 1 };
+    float coreGain = 1, outGain = 1, drive = 0.7f, driveNorm = 0.604f, thumpMix = 0, level = 0.5f;
     int pulseLen = 441, pulseLeft = 0;
-    float gain = 1.0f, level = 0.5f;
+    OnePoleLP thump;
 };
 
 // Voices: prepare(sr) computes every coefficient from Hz and ms; trigger() fires a hit.
-// Peak output for a single hit = the spec table's Vpp x 0.38.
 
 class Kick : public VoiceBase {
 public:
     void prepare(double sr);
     void trigger() { pulseLeft = pulseLen; }
-    float next() { return finish(raw()); }
-    float raw();
+    float next() { const auto p = parts(); return finish(core(p), p[0]); }
+    Parts parts();
+    float core(const Parts& p) const;
     void reset();
 private:
-    OnePoleHP hp; Resonator res;
+    OnePoleHP edge, click; Resonator res;
 };
 
 class Snare : public VoiceBase {
 public:
     void prepare(double sr);
     void trigger() { pulseLeft = pulseLen; env.v = 1.0f; }
-    float next() { return finish(raw()); }
-    float raw();
+    float next() { const auto p = parts(); return finish(core(p), p[0]); }
+    Parts parts();
+    float core(const Parts& p) const;
     void reset();
 private:
-    OnePoleHP hp; Resonator tone; Biquad noiseHp; Decay env; Noise noise;
-    float toneGain = 1, noiseGain = 1;
+    OnePoleHP edge; Resonator tone; Biquad hp1, hp2, lp; Decay env; Noise noise;
 };
 
 class Rim : public VoiceBase {
 public:
     void prepare(double sr);
     void trigger() { pulseLeft = pulseLen; clickEnv.v = 1.0f; }
-    float next() { return finish(raw()); }
-    float raw();
+    float next() { const auto p = parts(); return finish(core(p), p[0]); }
+    Parts parts();
+    float core(const Parts& p) const;
     void reset();
 private:
-    OnePoleHP hp; Resonator res; Biquad clickHp; Decay clickEnv; Noise noise;
+    OnePoleHP edge; Resonator ring, body; Biquad clickHp; Decay clickEnv; Noise noise;
 };
 
 class HiHat : public VoiceBase {
 public:
     void prepare(double sr);
-    void trigger() { env.v = 1.0f; }
-    float next() { return finish(raw()); }
-    float raw();
+    void trigger() { pulseLeft = pulseLen; env.v = 1.0f; }
+    float next() { const auto p = parts(); return finish(core(p), p[0]); }
+    Parts parts();
+    float core(const Parts& p) const;
     void reset();
 private:
-    Biquad bp; Decay env; Noise noise;
+    Biquad bp1, bp2; Decay env; Noise noise;
 };
 
 } // namespace defbox
