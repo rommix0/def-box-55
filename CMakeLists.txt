@@ -55,31 +55,44 @@ if(WIN32 AND DEFBOX_COPY_VST3)
 endif()
 
 # Release archive: `cmake --build build --config Release --target dist` builds the app and the VST3,
-# then writes dist/DefBox55-<version>-win64/ and its .zip, or on Linux dist/DefBox55-<version>-linux-x64/
-# and its .tar.gz (dist/ is git-ignored).
+# then writes dist/DefBox55-<version>-win64.zip (plus the unpacked folder), or on Linux
+# dist/DefBox55-<version>-linux-x64.tar.gz (dist/ is git-ignored).
+set(dist_dir "${CMAKE_SOURCE_DIR}/dist")
 if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
     set(dist_name "DefBox55-${PROJECT_VERSION}-linux-x64")
     set(dist_archive "${dist_name}.tar.gz")
     set(dist_tar_args czf "${dist_archive}")
+    # Staged in the build tree: the repo may sit on a drive without Unix modes (WSL's /mnt/c shows
+    # everything as 0777, which tar would record). Folders 755, files 644, the two binaries 755.
+    set(dist_stage "${CMAKE_BINARY_DIR}/dist")
+    set(dist_fix_modes
+        COMMAND find "${dist_stage}/${dist_name}" -type d -exec chmod 755 {} +
+        COMMAND find "${dist_stage}/${dist_name}" -type f -exec chmod 644 {} +
+        COMMAND chmod 755 "${dist_stage}/${dist_name}/Def Box 55"
+                "${dist_stage}/${dist_name}/Def Box 55.vst3/Contents/x86_64-linux/Def Box 55.so")
 else()
     set(dist_name "DefBox55-${PROJECT_VERSION}-win64")
     set(dist_archive "${dist_name}.zip")
     set(dist_tar_args cf "${dist_archive}" --format=zip)
+    set(dist_stage "${dist_dir}")
+    set(dist_fix_modes "")
 endif()
-set(dist_dir "${CMAKE_SOURCE_DIR}/dist")
 add_custom_target(dist
     # Fails unless --config Release: a Debug zip would carry the release name.
     COMMAND "$<IF:$<CONFIG:Release>,${CMAKE_COMMAND};-E;true,${CMAKE_COMMAND};-E;false>"
-    COMMAND "${CMAKE_COMMAND}" -E rm -rf "${dist_dir}/${dist_name}" "${dist_dir}/${dist_archive}"
-    COMMAND "${CMAKE_COMMAND}" -E make_directory "${dist_dir}/${dist_name}/docs/images"
-    COMMAND "${CMAKE_COMMAND}" -E copy "$<TARGET_FILE:DefBox55_Standalone>" "${dist_dir}/${dist_name}/"
+    COMMAND "${CMAKE_COMMAND}" -E rm -rf "${dist_stage}/${dist_name}" "${dist_stage}/${dist_archive}"
+            "${dist_dir}/${dist_name}" "${dist_dir}/${dist_archive}"
+    COMMAND "${CMAKE_COMMAND}" -E make_directory "${dist_stage}/${dist_name}/docs/images" "${dist_dir}"
+    COMMAND "${CMAKE_COMMAND}" -E copy "$<TARGET_FILE:DefBox55_Standalone>" "${dist_stage}/${dist_name}/"
     COMMAND "${CMAKE_COMMAND}" -E copy_directory "$<GENEX_EVAL:$<TARGET_PROPERTY:DefBox55_VST3,JUCE_PLUGIN_ARTEFACT_FILE>>"
-            "${dist_dir}/${dist_name}/Def Box 55.vst3"
-    COMMAND "${CMAKE_COMMAND}" -E copy "${CMAKE_SOURCE_DIR}/README.md" "${CMAKE_SOURCE_DIR}/LICENSE" "${dist_dir}/${dist_name}/"
-    COMMAND "${CMAKE_COMMAND}" -E copy_directory "${CMAKE_SOURCE_DIR}/licenses" "${dist_dir}/${dist_name}/licenses"
-    COMMAND "${CMAKE_COMMAND}" -E copy "${CMAKE_SOURCE_DIR}/docs/images/panel.png" "${dist_dir}/${dist_name}/docs/images/"
-    # dist/ may not exist when the build starts (fresh clone), so only the zip step runs inside it.
-    COMMAND "${CMAKE_COMMAND}" -E chdir "${dist_dir}" "${CMAKE_COMMAND}" -E tar ${dist_tar_args} "${dist_name}"
+            "${dist_stage}/${dist_name}/Def Box 55.vst3"
+    COMMAND "${CMAKE_COMMAND}" -E copy "${CMAKE_SOURCE_DIR}/README.md" "${CMAKE_SOURCE_DIR}/LICENSE" "${dist_stage}/${dist_name}/"
+    COMMAND "${CMAKE_COMMAND}" -E copy_directory "${CMAKE_SOURCE_DIR}/licenses" "${dist_stage}/${dist_name}/licenses"
+    COMMAND "${CMAKE_COMMAND}" -E copy "${CMAKE_SOURCE_DIR}/docs/images/panel.png" "${dist_stage}/${dist_name}/docs/images/"
+    ${dist_fix_modes}
+    # The stage may not exist when the build starts (fresh clone), so only the archive step runs inside it.
+    COMMAND "${CMAKE_COMMAND}" -E chdir "${dist_stage}" "${CMAKE_COMMAND}" -E tar ${dist_tar_args} "${dist_name}"
+    COMMAND "${CMAKE_COMMAND}" -E copy_if_different "${dist_stage}/${dist_archive}" "${dist_dir}/"
     VERBATIM COMMAND_EXPAND_LISTS)
 add_dependencies(dist DefBox55_Standalone DefBox55_VST3)
 
@@ -98,10 +111,13 @@ target_link_libraries(processor_smoke PRIVATE juce::juce_audio_utils defbox_engi
 
 if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
     # XInput only adds multitouch on Linux, and its headers (libxi-dev) aren't a given.
-    target_compile_definitions(DefBox55 PUBLIC JUCE_USE_XINPUT=0)
+    # JACK is off by default in JUCE; JUCE loads libjack at runtime when it's installed.
+    target_compile_definitions(DefBox55 PUBLIC JUCE_USE_XINPUT=0 JUCE_JACK=1)
     target_compile_definitions(processor_smoke PRIVATE JUCE_USE_XINPUT=0)
     # C++ runtime linked in, so the plugin can't clash with a DAW that bundles an older libstdc++.
     foreach(t DefBox55_Standalone DefBox55_VST3)
         target_link_options(${t} PRIVATE -static-libstdc++ -static-libgcc)
     endforeach()
+    # ...and kept private: the plugin exports only its VST3 entry points.
+    target_link_options(DefBox55_VST3 PRIVATE "-Wl,--version-script=${CMAKE_SOURCE_DIR}/cmake/vst3_exports.map")
 endif()

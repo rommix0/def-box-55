@@ -10,6 +10,7 @@ import re
 import subprocess
 import sys
 import tarfile
+import tempfile
 import zipfile
 
 LINUX = sys.platform.startswith("linux")
@@ -47,6 +48,13 @@ else:
         with tarfile.open(apath) as t:
             members = {m.name: m for m in t.getmembers() if m.isfile()}
             contents = {n: t.extractfile(m).read() for n, m in members.items()}
+            # Modes as a user unpacking it would get them (root keeps them as-is): nothing writable by
+            # group/other, and only the two binaries executable.
+            for m in t.getmembers():
+                if m.mode & 0o022:
+                    problems.append(f"{m.name} is group/other-writable ({oct(m.mode)})")
+                if m.isfile() and bool(m.mode & 0o111) != (m.name in (f"{name}/{app}", f"{name}/{vst_bin}")):
+                    problems.append(f"{m.name} has the wrong execute bit ({oct(m.mode)})")
     else:
         with zipfile.ZipFile(apath) as z:
             contents = {n: z.read(n) for n in z.namelist() if not n.endswith("/")}
@@ -78,6 +86,20 @@ else:
 ignored = subprocess.run(["git", "-c", "safe.directory=*", "check-ignore", "-q", apath.replace(os.sep, "/")])
 if ignored.returncode != 0:
     problems.append("dist/ is not git-ignored")
+
+if LINUX and not problems:
+    # The plugin may export only its VST3 entry points; anything else (the built-in C++ runtime, WebP)
+    # could be bound to the DAW's own copies instead of ours.
+    with tempfile.NamedTemporaryFile(suffix=".so", delete=False) as f:
+        f.write(contents[f"{name}/{vst_bin}"])
+    nm = subprocess.run(["nm", "-D", "--defined-only", f.name], capture_output=True, text=True).stdout.split()
+    os.unlink(f.name)
+    extra = sorted({w for w in nm[2::3]} - {"GetPluginFactory", "ModuleEntry", "ModuleExit"})
+    if extra:
+        problems.append(f"plugin exports {len(extra)} symbols besides its entry points, e.g. {extra[:3]}")
+    # JACK support is compiled in (JUCE loads libjack at runtime when it's installed).
+    if b"libjack.so" not in contents[f"{name}/{app}"]:
+        problems.append("app has no JACK support (JUCE_JACK is off)")
 
 for p in problems:
     print("FAIL", p)
