@@ -2,22 +2,32 @@
 
 namespace {
 const juce::Colour kBody { 0xff1b1b1d }, kPanel { 0xff26262a }, kInk { 0xffe9e4d8 }, kDim { 0xff8f8a80 },
-    kOrange { 0xffe8742a }, kLedOff { 0xff4a1a12 }, kLedOn { 0xffff3b1f };
+    kOrange { 0xffe8742a }, kRed { 0xffe23b2b }, kLedOff { 0xff4a1a12 }, kLedOn { 0xffff3b1f };
+
+// Bahnschrift: a DIN-style face that ships with Windows 10+, close to equipment panel lettering.
+// ponytail: system font, falls back to the default sans elsewhere; embed an OFL font for macOS/VST.
+const char* kFace = "Bahnschrift";
 
 juce::Font labelFont(float h, bool bold = true)
 {
-    return juce::Font(juce::FontOptions(h, bold ? juce::Font::bold : juce::Font::plain));
+    return juce::Font(juce::FontOptions(kFace, bold ? "SemiBold" : "Regular", h));
 }
 
 // Knob and dial positions, shared by resized() and paint().
 const juce::Rectangle<int> kVolume { 30, 70, 90, 90 }, kTempo { 140, 70, 90, 90 }, kTone { 30, 230, 90, 90 },
-    kAccent { 140, 230, 90, 90 }, kRhythm { 560, 70, 150, 150 };
-constexpr float kDialStart = juce::MathConstants<float>::pi * 1.25f, kDialEnd = juce::MathConstants<float>::pi * 2.75f;
+    kAccent { 140, 230, 90, 90 };
+const juce::Point<float> kDialCentre { 664.0f, 142.0f };
+constexpr float kDialKnob = 84.0f, kDialNumbers = 58.0f, kDialBrackets = 72.0f;
+// As on the original: 1 at five o'clock, running clockwise round the bottom to 8 at one o'clock.
+constexpr float kDialStart = juce::MathConstants<float>::pi * 5.0f / 6.0f, kDialEnd = juce::MathConstants<float>::pi * 13.0f / 6.0f;
+
+float dialAngle(float i) { return kDialStart + (kDialEnd - kDialStart) * i / 7.0f; }
+juce::Point<float> onDial(float angle, float radius) { return kDialCentre + juce::Point<float>(std::sin(angle), -std::cos(angle)) * radius; }
 }
 
 // SwitchRow ------------------------------------------------------------------
 
-SwitchRow::SwitchRow(juce::RangedAudioParameter& param, juce::StringArray labels)
+SwitchRow::SwitchRow(juce::RangedAudioParameter& param, juce::StringArray labels, juce::Colour selected)
     : attachment(param, [this](float v) {
           const int idx = juce::roundToInt(v);
           for (int i = 0; i < buttons.size(); ++i) buttons[i]->setToggleState(i == idx, juce::dontSendNotification);
@@ -27,6 +37,7 @@ SwitchRow::SwitchRow(juce::RangedAudioParameter& param, juce::StringArray labels
         auto* b = buttons.add(new juce::TextButton(labels[i]));
         b->setClickingTogglesState(false);
         b->setWantsKeyboardFocus(false);
+        b->setColour(juce::TextButton::buttonOnColourId, selected);
         b->setConnectedEdges((i > 0 ? juce::Button::ConnectedOnLeft : 0) | (i < labels.size() - 1 ? juce::Button::ConnectedOnRight : 0));
         b->onClick = [this, i] { attachment.setValueAsCompleteGesture((float)i); };
         addAndMakeVisible(b);
@@ -53,12 +64,22 @@ DefBoxLookAndFeel::DefBoxLookAndFeel()
     setColour(juce::TooltipWindow::textColourId, kInk);
 }
 
-void DefBoxLookAndFeel::drawRotarySlider(juce::Graphics& g, int x, int y, int w, int h, float pos, float start, float end, juce::Slider&)
+void DefBoxLookAndFeel::drawRotarySlider(juce::Graphics& g, int x, int y, int w, int h, float pos, float start, float end, juce::Slider& slider)
 {
-    const auto area = juce::Rectangle<int>(x, y, w, h).toFloat().reduced(8.0f);
+    const bool isDial = slider.getName() == "rhythm";
+    const auto area = juce::Rectangle<int>(x, y, w, h).toFloat().reduced(isDial ? 2.0f : 13.0f);
     const float radius = juce::jmin(area.getWidth(), area.getHeight()) * 0.5f;
     const auto c = area.getCentre();
     const float angle = start + pos * (end - start);
+
+    if (!isDial) { // scale ticks round the knob
+        g.setColour(kDim);
+        for (int i = 0; i <= 10; ++i) {
+            const float a = start + (end - start) * (float)i / 10.0f;
+            const juce::Point<float> dir(std::sin(a), -std::cos(a));
+            g.drawLine(juce::Line<float>(c + dir * (radius + 3.0f), c + dir * (radius + (i % 5 == 0 ? 9.0f : 6.5f))), 1.4f);
+        }
+    }
 
     g.setColour(kPanel.darker(0.6f));
     g.fillEllipse(juce::Rectangle<float>(radius * 2, radius * 2).withCentre(c.translated(0, 2)));
@@ -69,18 +90,59 @@ void DefBoxLookAndFeel::drawRotarySlider(juce::Graphics& g, int x, int y, int w,
 
     juce::Path pointer;
     pointer.addRoundedRectangle(-1.8f, -radius + 4.0f, 3.6f, radius * 0.55f, 1.5f);
-    g.setColour(kOrange);
+    g.setColour(kRed);
     g.fillPath(pointer, juce::AffineTransform::rotation(angle).translated(c));
+}
+
+juce::Font DefBoxLookAndFeel::getTextButtonFont(juce::TextButton&, int buttonHeight)
+{
+    return labelFont(juce::jmin(17.0f, (float)buttonHeight * 0.55f));
+}
+
+void KeyButton::paintButton(juce::Graphics& g, bool highlighted, bool down)
+{
+    auto r = getLocalBounds().toFloat().reduced(1.5f);
+    g.setColour(juce::Colour(0xff121214));
+    g.fillRoundedRectangle(r.translated(0, 2), 5.0f);
+    const auto face = r.withTrimmedBottom(down ? 0.0f : 2.0f);
+    g.setColour(down ? kPanel.brighter(0.25f) : highlighted ? kPanel.brighter(0.12f) : kPanel.brighter(0.05f));
+    g.fillRoundedRectangle(face, 5.0f);
+    g.setColour(kDim.withAlpha(0.7f));
+    g.drawRoundedRectangle(face, 5.0f, 1.2f);
+
+    // Glyph drawn in a 20 x 30 box, scaled to the key.
+    juce::Path p;
+    if (!isRest) { // eighth note
+        p.addEllipse(0.0f, 21.0f, 11.0f, 8.0f);
+        p.addRectangle(9.4f, 2.0f, 1.8f, 23.5f);
+        p.startNewSubPath(11.0f, 2.0f);
+        p.cubicTo(13.0f, 7.0f, 19.0f, 8.0f, 17.0f, 17.0f);
+        p.cubicTo(16.5f, 11.0f, 13.0f, 9.5f, 11.0f, 9.0f);
+        p.closeSubPath();
+    } else { // eighth rest
+        p.addEllipse(2.0f, 6.0f, 6.5f, 6.5f);
+        p.startNewSubPath(5.0f, 11.5f);
+        p.quadraticTo(10.0f, 13.5f, 16.0f, 7.0f);
+        p.lineTo(17.5f, 8.0f);
+        p.lineTo(9.5f, 29.0f);
+        p.lineTo(7.8f, 28.4f);
+        p.lineTo(14.0f, 11.5f);
+        p.quadraticTo(9.5f, 14.8f, 5.0f, 11.5f);
+        p.closeSubPath();
+    }
+    const auto box = face.reduced(face.getWidth() * 0.3f, face.getHeight() * 0.18f);
+    g.setColour(kOrange);
+    g.fillPath(p, p.getTransformToScaleToFit(box, true));
 }
 
 // Editor ---------------------------------------------------------------------
 
 DefBoxEditor::DefBoxEditor(DefBoxProcessor& p)
     : AudioProcessorEditor(p), processor(p),
-      hihat(*p.apvts.getParameter("hihat"), { "OFF", "8", "16" }),
-      variation(*p.apvts.getParameter("variation"), { "A", "AB", "B" }),
-      mode(*p.apvts.getParameter("mode"), { "PLAY", "WRITE" }),
-      sound(*p.apvts.getParameter("sound"), { "BD", "SD", "RS", "AC" })
+      hihat(*p.apvts.getParameter("hihat"), { "OFF", "8", "12,16" }, kInk),
+      variation(*p.apvts.getParameter("variation"), { "A", "AB", "B" }, kInk),
+      mode(*p.apvts.getParameter("mode"), { "PLAY", "WRITE" }, kOrange), // orange, as the original marks MODE
+      sound(*p.apvts.getParameter("sound"), { "BD", "SD", "RS", "AC" }, kInk)
 {
     setLookAndFeel(&lnf);
 
@@ -97,6 +159,7 @@ DefBoxEditor::DefBoxEditor(DefBoxProcessor& p)
     tempo.onValueChange();
 
     setupKnob(rhythm);
+    rhythm.setName("rhythm");
     rhythm.setRotaryParameters(kDialStart, kDialEnd, true);
     rhythmAtt = std::make_unique<SA>(p.apvts, "rhythm", rhythm);
 
@@ -140,7 +203,7 @@ void DefBoxEditor::resized()
     tempo.setBounds(kTempo);
     tone.setBounds(kTone);
     accent.setBounds(kAccent);
-    rhythm.setBounds(kRhythm.reduced(28));
+    rhythm.setBounds(juce::Rectangle<float>(kDialKnob, kDialKnob).withCentre(kDialCentre).toNearestInt());
 
     const int x = 300, w = 220, h = 30;
     hihat.setBounds(x, 82, w, h);
@@ -148,10 +211,10 @@ void DefBoxEditor::resized()
     mode.setBounds(x, 222, 150, h);
     sound.setBounds(x, 292, w, h);
 
-    clearButton.setBounds(560, 250, 80, 26);
-    resetButton.setBounds(650, 250, 80, 26);
-    startButton.setBounds(560, 290, 80, 60);
-    stopButton.setBounds(650, 290, 80, 60);
+    clearButton.setBounds(560, 236, 80, 24);
+    resetButton.setBounds(650, 236, 80, 24);
+    startButton.setBounds(560, 286, 80, 62);
+    stopButton.setBounds(650, 286, 80, 62);
 }
 
 void DefBoxEditor::paint(juce::Graphics& g)
@@ -160,16 +223,21 @@ void DefBoxEditor::paint(juce::Graphics& g)
     g.setColour(kPanel);
     g.fillRoundedRectangle(getLocalBounds().toFloat().reduced(10.0f), 8.0f);
 
-    g.setColour(kInk);
-    g.setFont(labelFont(22.0f));
-    g.drawText("DEF BOX 55", 24, 18, 300, 28, juce::Justification::centredLeft);
+    { // title: bold and slanted, our own mark
+        juce::Graphics::ScopedSaveState save(g);
+        g.addTransform(juce::AffineTransform::shear(-0.2f, 0.0f).translated(9.0f, 0.0f));
+        g.setColour(kInk);
+        g.setFont(juce::Font(juce::FontOptions(kFace, "Bold", 28.0f)));
+        g.drawText("DEF BOX 55", 24, 14, 300, 32, juce::Justification::centredLeft);
+    }
     g.setColour(kOrange);
-    g.fillRect(24, 48, 120, 3);
+    g.fillRect(24, 48, 132, 3);
 
     // Section dividers.
     g.setColour(kDim.withAlpha(0.35f));
     g.drawVerticalLine(270, 60.0f, 370.0f);
     g.drawVerticalLine(540, 60.0f, 370.0f);
+    g.drawHorizontalLine(196, 24.0f, 258.0f); // between Volume/Tempo and Tone/Accent, as on the original
 
     auto knobLabels = [&](juce::Rectangle<int> r, const char* name, const char* lo, const char* hi) {
         g.setColour(kInk);
@@ -194,7 +262,7 @@ void DefBoxEditor::paint(juce::Graphics& g)
     }
 
     auto rowLabel = [&](const char* name, int y) {
-        g.setColour(kInk);
+        g.setColour(juce::String(name) == "MODE" ? kOrange : kInk);
         g.setFont(labelFont(13.0f));
         g.drawText(name, 300, y - 20, 220, 18, juce::Justification::centredLeft);
     };
@@ -203,26 +271,42 @@ void DefBoxEditor::paint(juce::Graphics& g)
     rowLabel("MODE", 222);
     rowLabel("SOUND", 292);
 
-    // Rhythm Select dial numbers and step groups.
+    // Rhythm Select: numbers round the dial, and orange brackets marking the 16- and 12-step groups.
     g.setColour(kInk);
     g.setFont(labelFont(13.0f));
-    g.drawText("RHYTHM SELECT", kRhythm.getX() - 20, 30, kRhythm.getWidth() + 40, 18, juce::Justification::centred);
-    const auto c = kRhythm.getCentre().toFloat();
-    const float r = kRhythm.getWidth() * 0.5f - 8.0f;
-    for (int i = 0; i < 8; ++i) {
-        const float a = kDialStart + (kDialEnd - kDialStart) * (float)i / 7.0f;
-        const auto p = c + juce::Point<float>(std::sin(a), -std::cos(a)) * r;
-        g.setColour(i >= 6 ? kOrange : kInk);
-        g.drawText(juce::String(i + 1), juce::Rectangle<float>(20, 16).withCentre(p), juce::Justification::centred);
-    }
-    g.setFont(labelFont(10.0f, false));
-    g.setColour(kInk);
-    g.drawText("1-6: 16 STEP", kRhythm.getX(), kRhythm.getBottom() + 4, 80, 14, juce::Justification::centredLeft);
-    g.setColour(kOrange);
-    g.drawText("7-8: 12 STEP", kRhythm.getRight() - 80, kRhythm.getBottom() + 4, 80, 14, juce::Justification::centredRight);
+    g.drawText("RHYTHM SELECT", 560, 22, 180, 18, juce::Justification::centred);
+    g.setFont(labelFont(14.0f));
+    for (int i = 0; i < 8; ++i)
+        g.drawText(juce::String(i + 1), juce::Rectangle<float>(20, 16).withCentre(onDial(dialAngle((float)i), kDialNumbers)),
+                   juce::Justification::centred);
 
+    auto bracket = [&](int first, int last, const char* label, float labelAngle, float labelRadius) {
+        const float half = (kDialEnd - kDialStart) / 14.0f * 0.8f;
+        const float a0 = dialAngle((float)first) - half, a1 = dialAngle((float)last) + half;
+        juce::Path arc;
+        arc.addCentredArc(kDialCentre.x, kDialCentre.y, kDialBrackets, kDialBrackets, 0.0f, a0, a1, true);
+        for (float a : { a0, a1 }) { // end hooks
+            arc.startNewSubPath(onDial(a, kDialBrackets));
+            arc.lineTo(onDial(a, kDialBrackets - 5.0f));
+        }
+        g.setColour(kOrange);
+        g.strokePath(arc, juce::PathStrokeType(1.6f));
+        const auto box = juce::Rectangle<float>(58, 16).withCentre(onDial(labelAngle, labelRadius));
+        g.drawRoundedRectangle(box, 2.0f, 1.2f);
+        g.setFont(labelFont(10.5f));
+        g.drawText(label, box, juce::Justification::centred);
+    };
+    bracket(0, 5, "16 STEP", dialAngle(4.3f), kDialBrackets + 34.0f);
+    bracket(6, 7, "12 STEP", dialAngle(6.5f), kDialBrackets + 16.0f);
+
+    // Key labels above START / STOP, and the keyboard shortcuts below.
+    g.setColour(kInk);
+    g.setFont(labelFont(12.0f));
+    g.drawText("START", 560, 266, 80, 16, juce::Justification::centred);
+    g.drawText("STOP", 650, 266, 80, 16, juce::Justification::centred);
     g.setColour(kDim);
-    g.drawText("SPACE = START   ENTER = STOP", 560, 356, 170, 14, juce::Justification::centred);
+    g.setFont(labelFont(10.0f, false));
+    g.drawText("SPACE = START   ENTER = STOP", 560, 354, 170, 14, juce::Justification::centred);
 }
 
 // Both actions overwrite a pattern the user may have written, so ask first.

@@ -5,7 +5,7 @@
 class SwitchRow : public juce::Component
 {
 public:
-    SwitchRow(juce::RangedAudioParameter& param, juce::StringArray labels);
+    SwitchRow(juce::RangedAudioParameter& param, juce::StringArray labels, juce::Colour selected);
     void resized() override;
 
 private:
@@ -18,6 +18,18 @@ class DefBoxLookAndFeel : public juce::LookAndFeel_V4
 public:
     DefBoxLookAndFeel();
     void drawRotarySlider(juce::Graphics&, int x, int y, int w, int h, float pos, float start, float end, juce::Slider&) override;
+    juce::Font getTextButtonFont(juce::TextButton&, int buttonHeight) override;
+};
+
+// START / STOP keys: a note (write a hit) or a rest (write a rest), as on the original's keys.
+class KeyButton : public juce::Button
+{
+public:
+    KeyButton(const juce::String& name, bool rest) : juce::Button(name), isRest(rest) {}
+    void paintButton(juce::Graphics&, bool highlighted, bool down) override;
+
+private:
+    bool isRest;
 };
 
 class DefBoxEditor : public juce::AudioProcessorEditor, private juce::Timer
@@ -42,7 +54,7 @@ private:
     std::unique_ptr<SA> volumeAtt, tempoAtt, toneAtt, accentAtt, rhythmAtt;
 
     SwitchRow hihat, variation, mode, sound;
-    juce::TextButton startButton { "START" }, stopButton { "STOP" };
+    KeyButton startButton { "START", false }, stopButton { "STOP", true };
     juce::TextButton clearButton { "CLEAR" }, resetButton { "RESET" };
     void confirmPatternAction(bool reset);
 

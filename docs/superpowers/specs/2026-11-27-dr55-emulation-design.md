@@ -84,8 +84,8 @@ From the DR-55 service manual (schematic dated 1980-02-21) in `DR-55/`:
   holds that bit fixed.
 - 12-step rhythms: a diode gate resets the counter at count 12 for some
   Rhythm Select positions. The panel marks a "12 STEP" group and a "16 STEP" group.
-  Our reading of the schematic is that positions 7 and 8 are 12-step and 1-6 are
-  16-step. **To be confirmed** against a manual or the unit.
+  Positions 7 and 8 are 12-step and 1-6 are 16-step: read from the schematic, and
+  **confirmed** by a photo of the unit's panel (2026-11-27), whose dial brackets them that way.
 - START sets the run flip-flop; STOP clears it and resets the counter to step 1.
 - Hi-hat is not stored: the Hi-Hat switch picks OFF, "8" (every other step, from
   counter Q1) or "16" (every step, from the clock). It plays only while running.
@@ -263,7 +263,7 @@ The keyboard gets shortcuts: Space = START, Enter = STOP.
   copyright status is unknown, and the repo may be published under AGPL.
 - The plugin identifiers are fixed in the Identity table above. Changing them later
   would break saved sessions.
-- 12-step rhythms are positions 7 and 8 (to be confirmed).
+- 12-step rhythms are positions 7 and 8 (confirmed from a photo of the unit).
 - In write mode, pressing START also plays the selected voice, so the user hears
   what they write.
 - Entering write mode, or changing rhythm or variation, resets the step to 1.
@@ -276,6 +276,15 @@ The keyboard gets shortcuts: Space = START, Enter = STOP.
   bright at the manual's level, so it sits 3 dB under it (peak-to-peak 0.49 of the kick instead of
   0.69), with a gentle roll-off above 6 kHz. The user picked this from three versions heard in the
   pattern. Its attack still takes about 0.7 ms to peak, not the old 0.27 ms spike.
+- Panel refreshed from a photo of the unit (2026-11-27), keeping our own name and artwork:
+  - Hi-hat positions read OFF / 8 / 12,16, as on the unit (the third means every step).
+  - START and STOP keys show a note and a rest, which is what they write in WRITE mode.
+  - Rhythm dial runs as on the unit, 1 at five o'clock round to 8 at one o'clock, with orange
+    brackets marking the 16-step (1-6) and 12-step (7-8) groups.
+  - Knobs have tick scales and red pointers; a line separates Volume/Tempo from Tone/Accent.
+  - MODE is the one control printed in orange, as on the unit.
+  - Font: Bahnschrift (DIN-style, ships with Windows 10+). A macOS or VST build should embed an
+    OFL-licensed font instead.
 - CLEAR and RESET buttons (added 2026-11-27 by user request; the original had neither):
   - CLEAR empties the rhythm selected on the dial; RESET restores its starter pattern.
   - Both act on the selected variation, or on A and B when Variation is AB.
