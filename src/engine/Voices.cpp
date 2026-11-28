@@ -18,9 +18,11 @@ constexpr double hz = 61.09, tauMs = 7.742, edgeMs = 1.0, clickMs = 0.05, thumpH
 constexpr float drive = 2.129f, clickMix = 0.04656f, thumpMix = 0.05696f;
 }
 namespace snare {
-constexpr double hz = 322.4, toneTauMs = 23.78, bodyHz = 222.1, bodyTauMs = 20.06, edgeMs = 1.0, hpHz = 484.0,
-                 hpQ = 0.2485, lpHz = 13570.0, noiseTauMs = 90.0, thumpHz = 995.3;
-constexpr float toneMix = 0.5472f, bodyMix = 0.4084f, gate = 0.22f, thumpMix = 1.202f, drive = 0.7f;
+constexpr double hz = 318.8, toneTauMs = 15.77, bodyHz = 224.8, bodyTauMs = 16.72, edgeMs = 1.0, hpHz = 278.4,
+                 hpQ = 0.1775, lpHz = 15910.0, noiseTauMs = 90.0, thumpHz = 435.3, thumpCapMs = 29.76;
+// Negative thump: the coupled trigger pulse swings the output down on the rising edge, then back
+// up on the falling edge, which is the low "thump" under the original's snare.
+constexpr float toneMix = 0.6082f, bodyMix = 0.1435f, gate = 0.33f, thumpMix = -0.8475f, drive = 0.7f;
 }
 namespace rim {
 constexpr double hz = 1350.0, tauMs = 3.224, edgeMs = 0.2, bodyHz = 353.0, bodyTauMs = 4.073, clickHpHz = 339.9,
@@ -148,8 +150,8 @@ VoiceBase::Parts Kick::parts()
 float Kick::core(const Parts& p) const { return partGain[1] * p[1] + kick::clickMix * partGain[2] * p[2]; }
 void Kick::reset() { pulseLeft = 0; edge.reset(); click.reset(); res.reset(); thump.reset(); }
 
-// Snare: a 322 Hz ring (Q10) over a 222 Hz body, under gently high-passed noise (Q8/Q9 -> Q11)
-// with a gated decay. ----------------------------------------------------------------------
+// Snare: a 319 Hz ring (Q10) over a 225 Hz body, under gently high-passed noise (Q8/Q9 -> Q11)
+// with a gated decay, plus the AC-coupled trigger-pulse thump. ----------------------------------------------------------------------
 void Snare::prepare(double sr)
 {
     pulseLen = pulseSamples(sr);
@@ -162,6 +164,7 @@ void Snare::prepare(double sr)
     lp.lowpass(sr, snare::lpHz, 0.707);
     env.set(sr, snare::noiseTauMs, snare::gate);
     thump.set(sr, snare::thumpHz);
+    thumpCap.set(sr, snare::thumpCapMs);
 
     // Part gains first, then the tone + body sum, then recalibrate the mix with it.
     toneSumGain = 1.0f;
@@ -180,7 +183,7 @@ VoiceBase::Parts Snare::parts()
     const float p = pulse();
     const float e = std::max(0.0f, edge.process(p)); // D3 passes only the rising edge
     const float n = lp.process(hp2.process(hp1.process(noise.next()))) * env.process();
-    return { thump.process(p), tone.process(e), body.process(e), n };
+    return { thumpCap.process(thump.process(p)), tone.process(e), body.process(e), n };
 }
 float Snare::core(const Parts& p) const
 {
@@ -190,7 +193,7 @@ float Snare::core(const Parts& p) const
 void Snare::reset()
 {
     pulseLeft = 0; env.v = 0; noise = Noise {};
-    edge.reset(); tone.reset(); body.reset(); hp1.reset(); hp2.reset(); lp.reset(); thump.reset();
+    edge.reset(); tone.reset(); body.reset(); hp1.reset(); hp2.reset(); lp.reset(); thump.reset(); thumpCap.reset();
 }
 
 // Rim: a fast 1350 Hz ring (Q6) with a faint 353 Hz body, plus a short noise click. --------
