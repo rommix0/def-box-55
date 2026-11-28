@@ -303,12 +303,44 @@ void checkVoiceSpec(const char* name, double sr, double fLo, double fHi, double 
     CHECK(d >= dLo && d <= dHi, std::string(name) + " decay");
 }
 
+// Decay of the smoothed loudness: onset to the last point where a 5 ms RMS envelope is above
+// -20 dB of its own maximum. Unlike decayMs it does not hinge on where single noise spikes land,
+// so it can compare noisy voices across sample rates.
+double envDecayMs(const std::vector<float>& x, double sr)
+{
+    const int n = std::max(1, (int)(0.005 * sr));
+    std::vector<double> e(x.size());
+    double acc = 0, peak = 0;
+    for (size_t i = 0; i < x.size(); ++i) {
+        acc += (double)x[i] * x[i];
+        if (i >= (size_t)n) acc -= (double)x[i - n] * x[i - n];
+        e[i] = std::sqrt(std::max(0.0, acc) / n);
+        peak = std::max(peak, e[i]);
+    }
+    int last = 0;
+    for (size_t i = 0; i < e.size(); ++i) if (e[i] > 0.1 * peak) last = (int)i;
+    return (last - onsetIndex(x)) * 1000.0 / sr;
+}
+
+// Noise voices: same pitch, and the same smoothed decay as at 44.1 kHz (within 10%).
+template <class V>
+void checkNoiseVoiceAtRate(const char* name, double sr, double fLo, double fHi, double bandLo, double bandHi)
+{
+    V ref, v;
+    const double d0 = envDecayMs(renderHit(ref, 44100, 22050), 44100);
+    auto x = renderHit(v, sr, (int)(0.5 * sr));
+    const double f = peakHz(x, sr, bandLo, bandHi), d = envDecayMs(x, sr);
+    std::printf("     %s @%g: peak %.0f Hz, smoothed decay %.1f ms (44.1 kHz: %.1f)\n", name, sr, f, d, d0);
+    CHECK(f >= fLo && f <= fHi, std::string(name) + " pitch");
+    CHECK(std::fabs(d - d0) <= 0.1 * d0, std::string(name) + " decay matches 44.1 kHz");
+}
+
 void checkAllSpecs(double sr)
 {
     checkVoiceSpec<Kick>("kick", sr, 55, 71, 30, 120, 25, 55);
-    checkVoiceSpec<Snare>("snare", sr, 286, 370, 200, 500, 55, 100);
+    checkNoiseVoiceAtRate<Snare>("snare", sr, 286, 370, 200, 500);
     checkVoiceSpec<Rim>("rim", sr, 1200, 1500, 800, 2500, 5, 10);
-    checkVoiceSpec<HiHat>("hat", sr, 7500, 9500, 5000, 12000, 35, 70);
+    checkNoiseVoiceAtRate<HiHat>("hat", sr, 7500, 9500, 5000, 12000);
 }
 
 template <class V>

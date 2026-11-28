@@ -18,11 +18,11 @@ constexpr double hz = 61.09, tauMs = 7.742, edgeMs = 1.0, clickMs = 0.05, thumpH
 constexpr float drive = 2.129f, clickMix = 0.04656f, thumpMix = 0.05696f;
 }
 namespace snare {
-constexpr double hz = 318.8, toneTauMs = 15.77, bodyHz = 224.8, bodyTauMs = 16.72, edgeMs = 1.0, hpHz = 278.4,
-                 hpQ = 0.1775, lpHz = 15910.0, noiseTauMs = 90.0, thumpHz = 435.3, thumpCapMs = 29.76;
+constexpr double hz = 318.8, toneTauMs = 12.5, bodyHz = 224.8, bodyTauMs = 16.72, edgeMs = 1.0, hpHz = 278.4,
+                 hpQ = 0.1775, lpHz = 15910.0, noiseTauMs = 45.0, thumpHz = 435.3, thumpCapMs = 29.76;
 // Negative thump: the coupled trigger pulse swings the output down on the rising edge, then back
 // up on the falling edge, which is the low "thump" under the original's snare.
-constexpr float toneMix = 0.6082f, bodyMix = 0.1435f, gate = 0.33f, thumpMix = -0.8475f, drive = 0.7f;
+constexpr float toneMix = 0.6082f, bodyMix = 0.1435f, gate = 0.10f, thumpMix = -0.8475f, drive = 0.7f;
 }
 namespace rim {
 constexpr double hz = 1350.0, tauMs = 3.224, edgeMs = 0.2, bodyHz = 353.0, bodyTauMs = 4.073, clickHpHz = 339.9,

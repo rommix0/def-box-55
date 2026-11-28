@@ -238,6 +238,13 @@ The keyboard gets shortcuts: Space = START, Enter = STOP.
   - HH: spectral peak 7.5-9.5 kHz; decay 35-70 ms.
 
   It also writes each hit to a WAV file for comparison.
+- Sample-rate check (48 and 96 kHz), changed 2026-11-27:
+  - Kick and rim are held to the same spec ranges as at 44.1 kHz.
+  - Snare and hat are noise-driven, so their -20 dB "last sample" depends on where single
+    noise spikes land. At other rates they are instead checked for the same pitch range, and
+    for a smoothed decay within 10% of the 44.1 kHz value. The smoothed decay is the last point
+    where a 5 ms RMS envelope is above -20 dB of its maximum.
+  - The service-manual decay range for snare and hat is still asserted at 44.1 kHz.
 - A Python script (`tools/compare.py`, given the reference folder as an argument)
   reports spectrum and envelope differences between the rendered hits and the
   reference WAVs, for tuning by ear and by eye.
