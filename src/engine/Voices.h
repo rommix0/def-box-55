@@ -108,13 +108,13 @@ private:
 class Rim : public VoiceBase {
 public:
     void prepare(double sr);
-    void trigger() { pulseLeft = pulseLen; clickEnv.v = 1.0f; }
+    void trigger() { pulseLeft = pulseLen; clickEnv.v = 1.0f; clickAttack.v = 1.0f; }
     float next() { const auto p = parts(); return finish(core(p), p[0]); }
     Parts parts();
     float core(const Parts& p) const;
     void reset();
 private:
-    OnePoleHP edge; Resonator ring, body; Biquad clickHp; Decay clickEnv; Noise noise;
+    OnePoleHP edge; OnePoleLP edgeLp; Resonator ring, body; Biquad clickHp; Decay clickEnv, clickAttack; Noise noise;
 };
 
 class HiHat : public VoiceBase {

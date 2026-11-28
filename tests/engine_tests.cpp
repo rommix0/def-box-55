@@ -372,15 +372,52 @@ TEST(test_retrigger_bounded)
     checkRetrigger<HiHat>("hat");
 }
 
+// The recording's rim takes about 1 ms from onset to its peak; a much faster spike sounds
+// harsh and louder than it should in a pattern.
+TEST(test_rim_attack_not_too_sharp)
+{
+    Rim v;
+    auto x = renderHit(v, 44100, 4410);
+    int peakAt = 0;
+    for (size_t i = 0; i < x.size(); ++i) if (std::fabs(x[i]) > std::fabs(x[peakAt])) peakAt = (int)i;
+    const double ms = (peakAt - onsetIndex(x)) / 44.1;
+    std::printf("     rim onset to peak: %.2f ms (recording 1.02)\n", ms);
+    CHECK(ms >= 0.7 && ms <= 1.5, "rim reaches its peak in 0.7-1.5 ms");
+}
+
+template <class V> double peakToPeak()
+{
+    V v;
+    auto x = renderHit(v, 44100, 22050);
+    float lo = 0, hi = 0;
+    for (float s : x) { lo = std::min(lo, s); hi = std::max(hi, s); }
+    return hi - lo;
+}
+
+// Service manual levels (Vpp at the output, Volume and Tone max): BD 1.3, SD 1.2, RS 0.9, HH 1.2.
+TEST(test_levels_match_spec)
+{
+    const double bd = peakToPeak<Kick>(), sd = peakToPeak<Snare>(), rs = peakToPeak<Rim>(), hh = peakToPeak<HiHat>();
+    std::printf("     peak-to-peak vs kick: snare %.2f (spec %.2f)  rim %.2f (spec %.2f)  hat %.2f (spec %.2f)
+",
+                sd / bd, 1.2 / 1.3, rs / bd, 0.9 / 1.3, hh / bd, 1.2 / 1.3);
+    CHECK_NEAR(sd / bd, 1.2 / 1.3, 0.1 * 1.2 / 1.3, "snare level");
+    CHECK_NEAR(rs / bd, 0.9 / 1.3, 0.1 * 0.9 / 1.3, "rim level");
+    CHECK_NEAR(hh / bd, 1.2 / 1.3, 0.1 * 1.2 / 1.3, "hat level");
+}
+
 TEST(test_render_wavs)
 {
     const auto dir = g_buildDir / "renders";
     std::filesystem::create_directories(dir);
     const int sr = 44100, n = sr / 2;
-    { Kick v;  writeWav16(dir / "kick.wav", renderHit(v, sr, n), sr); }
-    { Snare v; writeWav16(dir / "snare.wav", renderHit(v, sr, n), sr); }
-    { Rim v;   writeWav16(dir / "rim.wav", renderHit(v, sr, n), sr); }
-    { HiHat v; writeWav16(dir / "hat.wav", renderHit(v, sr, n), sr); }
+    // Saved at full scale like the reference recordings: at a voice's real level (0.35-0.5) the
+    // 16-bit noise floor intrudes on the quietest bands and skews compare.py.
+    auto full = [](std::vector<float> x) { const float k = 0.999f / peakAbs(x); for (auto& s : x) s *= k; return x; };
+    { Kick v;  writeWav16(dir / "kick.wav", full(renderHit(v, sr, n)), sr); }
+    { Snare v; writeWav16(dir / "snare.wav", full(renderHit(v, sr, n)), sr); }
+    { Rim v;   writeWav16(dir / "rim.wav", full(renderHit(v, sr, n)), sr); }
+    { HiHat v; writeWav16(dir / "hat.wav", full(renderHit(v, sr, n)), sr); }
     CHECK(std::filesystem::exists(dir / "hat.wav"), "renders written");
 }
 

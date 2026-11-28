@@ -30,9 +30,11 @@ constexpr float toneMix = 1.305f, bodyMix = 0.02329f, crackMix = 0.05256f, fallE
                 thumpMix = -0.4792f, drive = 0.5089f;
 }
 namespace rim {
-constexpr double hz = 1350.0, tauMs = 3.224, edgeMs = 0.2, bodyHz = 353.0, bodyTauMs = 4.073, clickHpHz = 339.9,
-                 clickTauMs = 1.634, thumpHz = 5.252;
-constexpr float bodyMix = 0.04463f, clickMix = 1.158f, thumpMix = 0.016f, drive = 0.7f;
+// Refit with the recording's first 6 ms: the strike is softened (edgeLpHz) and the click fades in
+// (clickAttackMs), so the rim takes ~1 ms to peak like the original instead of a 0.27 ms spike.
+constexpr double hz = 1387.0, tauMs = 5.206, edgeMs = 0.2, edgeLpHz = 6757.0, bodyHz = 79.3, bodyTauMs = 4.519,
+                 clickHpHz = 239.7, clickTauMs = 1.517, clickAttackMs = 1.179, thumpHz = 1.951;
+constexpr float bodyMix = 0.1327f, clickMix = 1.953f, thumpMix = 0.008693f, drive = 0.7f;
 }
 namespace hat {
 constexpr double hz = 8379.0, q = 1.722, tauMs = 40.53, thumpHz = 34.78;
@@ -207,24 +209,26 @@ void Snare::reset()
     thump.reset(); thumpCap.reset();
 }
 
-// Rim: a fast 1350 Hz ring (Q6) with a faint 353 Hz body, plus a short noise click. --------
+// Rim: a fast 1387 Hz ring (Q6) with a low 79 Hz body, plus a short noise click that fades in. --------
 void Rim::prepare(double sr)
 {
     pulseLen = pulseSamples(sr);
     level = kLevelRS; drive = rim::drive; thumpMix = rim::thumpMix;
     edge.set(sr, rim::edgeMs);
+    edgeLp.set(sr, rim::edgeLpHz);
     ring.set(sr, rim::hz, rim::tauMs);
     body.set(sr, rim::bodyHz, rim::bodyTauMs);
     clickHp.highpass(sr, rim::clickHpHz, 0.707);
     clickEnv.set(sr, rim::clickTauMs);
+    clickAttack.set(sr, rim::clickAttackMs);
     thump.set(sr, rim::thumpHz);
     calibrate(*this, sr);
 }
 VoiceBase::Parts Rim::parts()
 {
     const float p = pulse();
-    const float e = std::max(0.0f, edge.process(p)); // D4 passes only the rising edge
-    const float c = clickHp.process(noise.next()) * clickEnv.process();
+    const float e = edgeLp.process(std::max(0.0f, edge.process(p))); // D4 passes only the rising edge
+    const float c = clickHp.process(noise.next()) * clickEnv.process() * (1.0f - clickAttack.process());
     return { thump.process(p), ring.process(e), body.process(e), c };
 }
 float Rim::core(const Parts& p) const
@@ -233,8 +237,8 @@ float Rim::core(const Parts& p) const
 }
 void Rim::reset()
 {
-    pulseLeft = 0; clickEnv.v = 0; noise = Noise {};
-    edge.reset(); ring.reset(); body.reset(); clickHp.reset(); thump.reset();
+    pulseLeft = 0; clickEnv.v = 0; clickAttack.v = 0; noise = Noise {};
+    edge.reset(); edgeLp.reset(); ring.reset(); body.reset(); clickHp.reset(); thump.reset();
 }
 
 // Hi-hat: noise rings the 45 mH / 0.0068 uF tank (Q7) near 8.4 kHz, gated decay (Q12). -----
