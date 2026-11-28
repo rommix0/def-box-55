@@ -154,7 +154,7 @@ phase.
 ### Layout
 
 ```
-DR-55/emu/
+defbox55/   (own git repo)
   CMakeLists.txt          JUCE via FetchContent, juce_add_plugin(FORMATS Standalone)
   LICENSE                 AGPLv3
   src/
