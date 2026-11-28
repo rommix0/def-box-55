@@ -26,6 +26,7 @@ void Sequencer::setStepPeriodMs(double ms)
 
 void Sequencer::resetPosition()
 {
+    syncContinuous = false;
     step = 0;
     lastFired = -1;
     varB = variation == Variation::B;
@@ -71,20 +72,38 @@ void Sequencer::advance()
     }
 }
 
-int Sequencer::processSynced(int numSamples, double ppqStart, double ppqPerSample, StepEvent* out, int maxOut)
+int Sequencer::processSynced(int numSamples, double ppqStart, double ppqPerSample, StepEvent* out, int maxOut,
+                             double loopStart, double loopEnd)
 {
     if (isWriteMode || ppqPerSample <= 0.0) return 0;
     isRunning = true;
+    if (loopEnd > loopStart && ppqStart < loopEnd && ppqStart + numSamples * ppqPerSample > loopEnd) {
+        // The loop wraps inside this block: play up to the wrap, then on from the loop start.
+        const int wrapAt = std::clamp((int)std::ceil((loopEnd - ppqStart) / ppqPerSample - 1e-6), 0, numSamples);
+        const int n = syncSegment(wrapAt, ppqStart, ppqPerSample, out, maxOut);
+        syncContinuous = false; // the wrap is a jump
+        const int m = syncSegment(numSamples - wrapAt, loopStart, ppqPerSample, out + n, maxOut - n);
+        for (int i = n; i < n + m; ++i) out[i].offset += wrapAt;
+        return n + m;
+    }
+    return syncSegment(numSamples, ppqStart, ppqPerSample, out, maxOut);
+}
+
+int Sequencer::syncSegment(int numSamples, double ppqStart, double ppqPerSample, StepEvent* out, int maxOut)
+{
     const int spq = stepsPerQuarter(), len = stepCount();
-    // A step's sample is ceil(its fractional position - tolerance), so a step on a block edge lands
-    // in exactly one block whatever the block size.
-    auto offsetOf = [&](long long k) { return (int)std::ceil(((double)k / spq - ppqStart) / ppqPerSample - 1e-6); };
-    long long k = std::max(0LL, (long long)std::floor(ppqStart * spq));
+    const bool continuing = syncContinuous && std::fabs(ppqStart - expectedPpq) < 0.5 / spq;
+    long long k = continuing ? nextK : std::max(0LL, (long long)std::floor(ppqStart * spq));
     int n = 0;
     for (;; ++k) {
-        const int offset = offsetOf(k);
+        // A step's sample is ceil(its fractional position - tolerance), so a step on a block edge
+        // lands in exactly one block whatever the block size.
+        int offset = (int)std::ceil(((double)k / spq - ppqStart) / ppqPerSample - 1e-6);
+        if (offset < 0) {
+            if (!continuing) continue; // started mid-step: that step is not played
+            offset = 0;                // continuing: a step the host's position skipped plays now
+        }
         if (offset >= numSamples) break;
-        if (offset < 0) continue;
         step = (int)(k % len);
         varB = variation == Variation::AB ? (k / len) % 2 == 1 : variation == Variation::B;
         if (n < maxOut) {
@@ -94,6 +113,9 @@ int Sequencer::processSynced(int numSamples, double ppqStart, double ppqPerSampl
         lastFired = step;
         step = (step + 1) % len;
     }
+    nextK = k;
+    expectedPpq = ppqStart + numSamples * ppqPerSample;
+    syncContinuous = true;
     return n;
 }
 

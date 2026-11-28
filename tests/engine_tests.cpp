@@ -340,6 +340,93 @@ TEST(test_sync_block_invariance)
     }
 }
 
+// Hosts don't always report a position that advanced by exactly n x ppqPerSample. Each step must
+// still fire exactly once: no doubles, no drops.
+namespace {
+// Count of step boundaries k / 4 in [0, ppqEnd).
+long long boundariesBefore(double ppqEnd) { return (long long)std::ceil(ppqEnd * 4.0 - 1e-9); }
+}
+
+TEST(test_sync_jitter_no_double_or_drop)
+{
+    auto s = syncSeq(0);
+    const double pps = ppqPerSample(120);
+    StepEvent buf[64];
+    long long fired = 0, lastAt = -100000, minGap = 1LL << 40, sample = 0;
+    uint32_t r = 1;
+    for (int b = 0; b < 2800; ++b) { // ~30 s in 512-sample blocks
+        r = r * 1664525u + 1013904223u;
+        const double jitter = ((double)(r >> 8) / 16777216.0 - 0.5) * 1.0 * pps; // +-0.5 sample
+        const int k = s.processSynced(512, std::max(0.0, sample * pps + jitter), pps, buf, 64);
+        for (int i = 0; i < k; ++i) {
+            const long long at = sample + buf[i].offset;
+            minGap = std::min(minGap, at - lastAt);
+            lastAt = at;
+        }
+        fired += k;
+        sample += 512;
+    }
+    CHECK(fired == boundariesBefore(sample * pps), "every step once: " + std::to_string(fired) + " vs " + std::to_string(boundariesBefore(sample * pps)));
+    CHECK(minGap > 5000, "no double trigger, closest steps " + std::to_string(minGap) + " samples apart");
+}
+
+TEST(test_sync_tempo_jump_midblock)
+{
+    // The real tempo flips between 90 and 180 BPM halfway through every block; the host reports
+    // the exact position at each block start but only the tempo it had there.
+    auto s = syncSeq(0);
+    StepEvent buf[64];
+    double ppq = 0.0, toldEnd = 0.0; // toldEnd: where the plugin was told the last block ends
+    long long fired = 0, lastAt = -100000, minGap = 1LL << 40, sample = 0;
+    for (int b = 0; b < 2000; ++b) {
+        const double bpmStart = (b % 2) ? 180.0 : 90.0, bpmMid = (b % 2) ? 90.0 : 180.0;
+        const int k = s.processSynced(512, ppq, ppqPerSample(bpmStart), buf, 64);
+        for (int i = 0; i < k; ++i) {
+            const long long at = sample + buf[i].offset;
+            minGap = std::min(minGap, at - lastAt);
+            lastAt = at;
+        }
+        fired += k;
+        toldEnd = ppq + 512 * ppqPerSample(bpmStart);
+        ppq += 256 * ppqPerSample(bpmStart) + 256 * ppqPerSample(bpmMid);
+        sample += 512;
+    }
+    // Every step up to the last position the plugin was told about, each exactly once.
+    CHECK(fired == boundariesBefore(toldEnd), "every step once: " + std::to_string(fired) + " vs " + std::to_string(boundariesBefore(toldEnd)));
+    CHECK(minGap > 1500, "no double trigger, closest steps " + std::to_string(minGap) + " samples apart");
+}
+
+TEST(test_sync_stuck_position)
+{
+    // Playing, but the host's position never moves off a step boundary.
+    auto s = syncSeq(0);
+    StepEvent buf[64];
+    int fired = 0;
+    for (int b = 0; b < 100; ++b) fired += s.processSynced(512, 0.25, ppqPerSample(120), buf, 64);
+    CHECK(fired == 1, "the step fires once, not every block: " + std::to_string(fired));
+}
+
+TEST(test_sync_loop_wrap_inside_block)
+{
+    // A 2-beat loop [0, 2) at 120 BPM / 48 kHz is 48000 samples; 700-sample blocks put the wrap
+    // inside a block. The host reports the wrapped position at each block start.
+    auto s = syncSeq(0);
+    const double pps = ppqPerSample(120);
+    StepEvent buf[64];
+    std::vector<AbsEvent> ev;
+    for (long long sample = 0; sample < 48000 * 3; sample += 700) {
+        const double ppq = std::fmod(sample * pps, 2.0);
+        const int k = s.processSynced(700, ppq, pps, buf, 64, 0.0, 2.0);
+        for (int i = 0; i < k; ++i)
+            if (sample + buf[i].offset < 48000 * 3) ev.push_back({sample + buf[i].offset, buf[i]}); // the last block runs into pass 4
+    }
+    CHECK(ev.size() == 24, "8 steps per pass, 3 passes: " + std::to_string(ev.size()));
+    for (size_t i = 0; i < ev.size(); ++i) {
+        CHECK(std::llabs(ev[i].at - (long long)i * 6000) <= 1, "step " + std::to_string(i) + " on time");
+        if (i % 8 == 0) CHECK(ev[i].ev.tracks == (BD | AC), "loop downbeat plays step 1, pass " + std::to_string(i / 8));
+    }
+}
+
 // ---------------------------------------------------------------- Voices
 #include "Voices.h"
 #include <filesystem>

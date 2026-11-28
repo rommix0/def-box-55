@@ -37,8 +37,12 @@ public:
     // Song-position mode (host sync): steps fire where ppq crosses k / stepsPerQuarter(), counting
     // k from song position 0. Step = k mod stepCount(); with AB the variation is (k div stepCount()) mod 2.
     // A step that playback starts in the middle of is not played. Sets running; returns 0 in write mode.
-    // ppqPerSample = bpm / 60 / sampleRate.
-    int processSynced(int numSamples, double ppqStart, double ppqPerSample, StepEvent* out, int maxOut);
+    // ppqPerSample = bpm / 60 / sampleRate. While playback continues (position within half a step of
+    // where the last block ended) it carries on from the next unplayed step, so a host whose position
+    // or tempo drifts within a block never doubles or drops a step. loopEnd > loopStart: the DAW is
+    // looping, and a block that crosses loopEnd continues from loopStart at that sample.
+    int processSynced(int numSamples, double ppqStart, double ppqPerSample, StepEvent* out, int maxOut,
+                      double loopStart = 0.0, double loopEnd = 0.0);
 
     int stepCount() const { return rhythm >= 6 ? 12 : 16; } // panel positions 7 and 8 are 12-step
     int stepsPerQuarter() const { return rhythm >= 6 ? 3 : 4; } // 16ths, or eighth-note triplets
@@ -64,6 +68,11 @@ private:
     void resetPosition();
     void advance();
 
+    int syncSegment(int numSamples, double ppqStart, double ppqPerSample, StepEvent* out, int maxOut);
+
+    long long nextK = 0;          // song-position mode: the next step not yet played
+    double expectedPpq = 0.0;     // where the last block ended
+    bool syncContinuous = false;  // false after a stop, a reset or a jump: re-derive from position
     double sampleRate = 44100.0;
     double periodSamples = 4410.0;
     long long now = 0;                    // samples processed so far

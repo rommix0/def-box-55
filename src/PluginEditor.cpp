@@ -414,6 +414,7 @@ void DefBoxEditor::confirmPatternAction(bool reset)
 
 bool DefBoxEditor::keyPressed(const juce::KeyPress& key)
 {
+    if (!processor.uiKeysActive.load()) return false; // inactive here: let the DAW have Space/Enter
     if (key == juce::KeyPress::spaceKey) { processor.requestStart(); return true; }
     if (key == juce::KeyPress::returnKey) { processor.requestStop(); return true; }
     return false;

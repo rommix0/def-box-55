@@ -91,7 +91,8 @@ int Engine::sequencerEvents(int n, const HostTime* host, StepEvent* events, int 
     // WRITE mode count as stopped.
     const double pps = host->bpm / 60.0 / sampleRate;
     if (!seq.writeMode() && host->playing && host->ppq + n * pps > 0.0)
-        return seq.processSynced(n, host->ppq, pps, events, maxEvents);
+        return host->looping ? seq.processSynced(n, host->ppq, pps, events, maxEvents, host->loopStart, host->loopEnd)
+                             : seq.processSynced(n, host->ppq, pps, events, maxEvents);
     if (seq.running()) seq.stop();
     return 0;
 }

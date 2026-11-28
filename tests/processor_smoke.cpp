@@ -1,6 +1,7 @@
 // Smoke test for the JUCE processor: parameters, START/STOP requests, MIDI and saved state.
 // Prints ALL PASS and exits 0, or lists failures and exits 1.
 #include "../src/PluginProcessor.h"
+#include "../src/PluginEditor.h"
 #include <BinaryData.h>
 #include <array>
 #include <cstdio>
@@ -229,6 +230,16 @@ int main()
         renderPeak(o, 1);
         o.requestStart();
         CHECK(renderPeak(o, 40) < 1e-6f, "OFF: START does not run the sequencer");
+        {
+            // Space/Enter must reach the DAW when START/STOP do nothing (here: OFF, PLAY mode).
+            std::unique_ptr<juce::AudioProcessorEditor> ed(o.createEditor());
+            CHECK(!ed->keyPressed(juce::KeyPress(juce::KeyPress::spaceKey)), "OFF: Space is passed on, not swallowed");
+            setChoice(o, "seqmode", 0);
+            renderPeak(o, 1);
+            CHECK(ed->keyPressed(juce::KeyPress(juce::KeyPress::spaceKey)), "INT: Space is START");
+            setChoice(o, "seqmode", 2);
+            renderPeak(o, 1);
+        }
 
         // The new settings survive save/restore.
         setChoice(o, "seqmode", 0);

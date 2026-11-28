@@ -12,7 +12,7 @@ enum class SeqMode { Int, Host, Off };
 // Order of the per-voice outputs.
 enum Voice { VBD, VSD, VRS, VHH };
 // The DAW's transport for this block. valid = it reported a tempo, a position and a play state.
-struct HostTime { bool valid; bool playing; double ppq; double bpm; };
+struct HostTime { bool valid; bool playing; double ppq; double bpm; bool looping; double loopStart, loopEnd; };
 
 struct EngineParams {
     float volume = 0.8f, tone = 1.0f, accent = 0.0f, tempo = 0.5f; // 0..1

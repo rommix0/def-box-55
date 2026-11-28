@@ -103,12 +103,17 @@ void DefBoxProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce::MidiB
     for (int k = pendingStop.exchange(0); k > 0; --k) engine.pressStop();
 
     // The DAW's transport. Valid only when it reports tempo, position and play state.
-    HostTime host { false, false, 0.0, 0.0 };
+    HostTime host { false, false, 0.0, 0.0, false, 0.0, 0.0 };
     if (auto* head = getPlayHead())
         if (auto pos = head->getPosition()) {
             const auto bpm = pos->getBpm();
             const auto ppq = pos->getPpqPosition();
             host = { bpm.hasValue() && ppq.hasValue(), pos->getIsPlaying(), ppq.orFallback(0.0), bpm.orFallback(0.0) };
+            if (const auto loop = pos->getLoopPoints(); loop.hasValue() && pos->getIsLooping()) {
+                host.looping = true;
+                host.loopStart = loop->ppqStart;
+                host.loopEnd = loop->ppqEnd;
+            }
         }
 
     // Main output plus whichever per-voice outputs the DAW has enabled (stereo; others nullptr).
