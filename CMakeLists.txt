@@ -35,3 +35,10 @@ target_compile_definitions(DefBox55 PUBLIC JUCE_WEB_BROWSER=0 JUCE_USE_CURL=0 JU
 target_link_libraries(DefBox55
     PRIVATE juce::juce_audio_utils defbox_engine
     PUBLIC juce::juce_recommended_config_flags juce::juce_recommended_warning_flags)
+
+# Smoke test of the real processor (parameters, START/STOP, MIDI, saved state) without audio hardware.
+juce_add_console_app(processor_smoke PRODUCT_NAME "processor_smoke")
+target_sources(processor_smoke PRIVATE tests/processor_smoke.cpp src/PluginProcessor.cpp src/PluginEditor.cpp)
+target_compile_definitions(processor_smoke PRIVATE JUCE_WEB_BROWSER=0 JUCE_USE_CURL=0)
+target_link_libraries(processor_smoke PRIVATE juce::juce_audio_utils defbox_engine
+    PUBLIC juce::juce_recommended_config_flags)
