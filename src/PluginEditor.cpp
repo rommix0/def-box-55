@@ -346,7 +346,7 @@ void DefBoxEditor::paint(juce::Graphics& g)
         g.drawImage(decal, juce::Rectangle<float>(24.0f, 342.0f, 42.0f, 42.0f), juce::RectanglePlacement::centred);
     g.setColour(kInk);
     g.setFont(labelFont(10.5f));
-    g.drawText(juce::String::fromUTF8("\xc2\xa9 2026 Anthony C. Bartman (@rommix0)"), 72, 346, 200, 13, juce::Justification::centredLeft);
+    g.drawText(juce::String::fromUTF8("\xc2\xa9 2026 Anthony C. Bartman"), 72, 346, 200, 13, juce::Justification::centredLeft);
     g.setColour(kDim);
     g.setFont(labelFont(10.0f, false));
     g.drawText(juce::String::fromUTF8("AGPLv3 \xc2\xb7 provided without warranty"), 72, 374, 200, 12, juce::Justification::centredLeft);
