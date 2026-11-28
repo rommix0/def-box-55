@@ -64,7 +64,7 @@ struct Noise {
 // is normalised and a single hit peaks at the spec-table level at any sample rate.
 class VoiceBase {
 public:
-    static constexpr int kMaxParts = 4;
+    static constexpr int kMaxParts = 5;
     using Parts = std::array<float, kMaxParts>;
 
 protected:
@@ -72,7 +72,7 @@ protected:
     float finish(float core, float thumpRaw) const;
     template <class V> friend void calibrate(V&, double);
 
-    Parts partGain { 1, 1, 1, 1 };
+    Parts partGain { 1, 1, 1, 1, 1 };
     float coreGain = 1, outGain = 1, drive = 0.7f, driveNorm = 0.604f, thumpMix = 0, level = 0.5f;
     int pulseLen = 441, pulseLeft = 0;
     OnePoleLP thump;
@@ -95,13 +95,13 @@ private:
 class Snare : public VoiceBase {
 public:
     void prepare(double sr);
-    void trigger() { pulseLeft = pulseLen; env.v = 1.0f; }
+    void trigger() { pulseLeft = pulseLen; env.v = 1.0f; noiseAttack.v = 1.0f; }
     float next() { const auto p = parts(); return finish(core(p), p[0]); }
     Parts parts();
     float core(const Parts& p) const;
     void reset();
 private:
-    OnePoleHP edge, thumpCap; Resonator tone, body; Biquad hp1, hp2, lp; Decay env; Noise noise;
+    OnePoleHP edge, thumpCap; Resonator tone, body; Biquad crack, hp1, hp2, lp; Decay env, noiseAttack; Noise noise;
     float toneSumGain = 1.0f; // normalises tone + body before mixing with the noise
 };
 

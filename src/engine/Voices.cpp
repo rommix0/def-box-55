@@ -18,11 +18,16 @@ constexpr double hz = 61.09, tauMs = 7.742, edgeMs = 1.0, clickMs = 0.05, thumpH
 constexpr float drive = 2.129f, clickMix = 0.04656f, thumpMix = 0.05696f;
 }
 namespace snare {
-constexpr double hz = 318.8, toneTauMs = 12.5, bodyHz = 224.8, bodyTauMs = 16.72, edgeMs = 1.0, hpHz = 278.4,
-                 hpQ = 0.1775, lpHz = 15910.0, noiseTauMs = 45.0, thumpHz = 435.3, thumpCapMs = 29.76;
-// Negative thump: the coupled trigger pulse swings the output down on the rising edge, then back
-// up on the falling edge, which is the low "thump" under the original's snare.
-constexpr float toneMix = 0.6082f, bodyMix = 0.1435f, gate = 0.10f, thumpMix = -0.8475f, drive = 0.7f;
+constexpr double hz = 317.4, toneTauMs = 7.724, bodyHz = 333.8, bodyTauMs = 8.094, edgeMs = 1.0, hpHz = 231.1,
+                 hpQ = 0.1323, lpHz = 15470.0, noiseTauMs = 54.16, noiseAttackMs = 6.138, crackHz = 344.3,
+                 crackQ = 0.9852, thumpHz = 323.3, thumpCapMs = 35.44;
+// Fitted against the recording's spectrum, its loudness over time, its first 15 ms band by band,
+// and the balance of its two hits (the second, from the end of the trigger pulse, sits 0.9 dB
+// under the first). toneMix > 1 gives the noise a negative weight (opposite polarity to the
+// tone), which is what the fit chose. fallEdge: how hard the end of the pulse re-strikes the tone.
+// Negative thump: the coupled pulse swings the output down on the rising edge, then back up.
+constexpr float toneMix = 1.305f, bodyMix = 0.02329f, crackMix = 0.05256f, fallEdge = 0.7272f, gate = 0.1591f,
+                thumpMix = -0.4792f, drive = 0.5089f;
 }
 namespace rim {
 constexpr double hz = 1350.0, tauMs = 3.224, edgeMs = 0.2, bodyHz = 353.0, bodyTauMs = 4.073, clickHpHz = 339.9,
@@ -41,7 +46,7 @@ int pulseSamples(double sr) { return (int)std::lround(kPulseMs * 0.001 * sr); }
 template <class V> void calibrate(V& v, double sr)
 {
     const int n = (int)(0.4 * sr);
-    v.partGain = { 1, 1, 1, 1 };
+    v.partGain = { 1, 1, 1, 1, 1 };
     v.coreGain = v.outGain = 1.0f;
     v.driveNorm = std::tanh(v.drive);
 
@@ -150,8 +155,9 @@ VoiceBase::Parts Kick::parts()
 float Kick::core(const Parts& p) const { return partGain[1] * p[1] + kick::clickMix * partGain[2] * p[2]; }
 void Kick::reset() { pulseLeft = 0; edge.reset(); click.reset(); res.reset(); thump.reset(); }
 
-// Snare: a 319 Hz ring (Q10) over a 225 Hz body, under gently high-passed noise (Q8/Q9 -> Q11)
-// with a gated decay, plus the AC-coupled trigger-pulse thump. ----------------------------------------------------------------------
+// Snare: a 317 Hz ring (Q10) re-struck by both edges of the trigger pulse, a short 344 Hz crack,
+// and high-passed noise (Q8/Q9 -> Q11) that fades in over ~4 ms and decays with a gate, plus the
+// AC-coupled trigger-pulse thump. ------------------------------------------------------------
 void Snare::prepare(double sr)
 {
     pulseLen = pulseSamples(sr);
@@ -159,10 +165,12 @@ void Snare::prepare(double sr)
     edge.set(sr, snare::edgeMs);
     tone.set(sr, snare::hz, snare::toneTauMs);
     body.set(sr, snare::bodyHz, snare::bodyTauMs);
+    crack.bandpass(sr, snare::crackHz, snare::crackQ);
     hp1.highpass(sr, snare::hpHz, snare::hpQ);
     hp2.highpass(sr, snare::hpHz, snare::hpQ);
     lp.lowpass(sr, snare::lpHz, 0.707);
     env.set(sr, snare::noiseTauMs, snare::gate);
+    noiseAttack.set(sr, snare::noiseAttackMs);
     thump.set(sr, snare::thumpHz);
     thumpCap.set(sr, snare::thumpCapMs);
 
@@ -181,19 +189,22 @@ void Snare::prepare(double sr)
 VoiceBase::Parts Snare::parts()
 {
     const float p = pulse();
-    const float e = std::max(0.0f, edge.process(p)); // D3 passes only the rising edge
-    const float n = lp.process(hp2.process(hp1.process(noise.next()))) * env.process();
-    return { thumpCap.process(thump.process(p)), tone.process(e), body.process(e), n };
+    const float e = edge.process(p);
+    const float strike = std::max(0.0f, e) - snare::fallEdge * std::min(0.0f, e);
+    const float n = lp.process(hp2.process(hp1.process(noise.next()))) * env.process() * (1.0f - noiseAttack.process());
+    return { thumpCap.process(thump.process(p)), tone.process(strike), body.process(strike), n,
+             crack.process(std::max(0.0f, e)) };
 }
 float Snare::core(const Parts& p) const
 {
     const float t = toneSumGain * (partGain[1] * p[1] + snare::bodyMix * partGain[2] * p[2]);
-    return snare::toneMix * t + (1.0f - snare::toneMix) * partGain[3] * p[3];
+    return snare::toneMix * t + snare::crackMix * partGain[4] * p[4] + (1.0f - snare::toneMix) * partGain[3] * p[3];
 }
 void Snare::reset()
 {
-    pulseLeft = 0; env.v = 0; noise = Noise {};
-    edge.reset(); tone.reset(); body.reset(); hp1.reset(); hp2.reset(); lp.reset(); thump.reset(); thumpCap.reset();
+    pulseLeft = 0; env.v = 0; noiseAttack.v = 0; noise = Noise {};
+    edge.reset(); tone.reset(); body.reset(); crack.reset(); hp1.reset(); hp2.reset(); lp.reset();
+    thump.reset(); thumpCap.reset();
 }
 
 // Rim: a fast 1350 Hz ring (Q6) with a faint 353 Hz body, plus a short noise click. --------
