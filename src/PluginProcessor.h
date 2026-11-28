@@ -37,6 +37,8 @@ public:
     void requestReset() { ++pendingReset; }   // selected rhythm back to its starter
     std::atomic<int> uiStep { -1 };
     std::atomic<bool> uiRunning { false }, uiBeatLight { false };
+    std::atomic<bool> uiHostDriven { false }; // the DAW drives the sequencer (Tempo knob inactive)
+    std::atomic<bool> uiKeysActive { true };  // START/STOP do something (WRITE, or a free-running sequencer)
 
     juce::AudioProcessorValueTreeState apvts;
 
@@ -53,6 +55,8 @@ private:
     std::atomic<float>* pRhythm = nullptr; std::atomic<float>* pVariation = nullptr;
     std::atomic<float>* pHihat = nullptr; std::atomic<float>* pMode = nullptr;
     std::atomic<float>* pSound = nullptr;
+    std::atomic<float>* pSeqMode = nullptr;
+    std::atomic<float>* pOwn[4] = {};
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(DefBoxProcessor)
 };

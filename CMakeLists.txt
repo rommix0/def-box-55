@@ -31,7 +31,9 @@ juce_add_plugin(DefBox55
     BUNDLE_ID com.defbox.defbox55
     IS_SYNTH TRUE
     NEEDS_MIDI_INPUT TRUE
-    FORMATS Standalone)
+    VST3_CATEGORIES Instrument Drum
+    COPY_PLUGIN_AFTER_BUILD TRUE
+    FORMATS Standalone VST3)
 
 target_sources(DefBox55 PRIVATE src/PluginProcessor.cpp src/PluginEditor.cpp)
 target_compile_definitions(DefBox55 PUBLIC JUCE_WEB_BROWSER=0 JUCE_USE_CURL=0 JUCE_VST3_CAN_REPLACE_VST2=0)

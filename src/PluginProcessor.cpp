@@ -18,11 +18,20 @@ juce::AudioProcessorValueTreeState::ParameterLayout DefBoxProcessor::createLayou
     l.add(std::make_unique<C>(ID { "hihat", 1 }, "Hi-Hat", juce::StringArray { "OFF", "8", "16" }, 2));
     l.add(std::make_unique<C>(ID { "mode", 1 }, "Mode", juce::StringArray { "PLAY", "WRITE" }, 0));
     l.add(std::make_unique<C>(ID { "sound", 1 }, "Sound", juce::StringArray { "BD", "SD", "RS", "AC" }, 0));
+    l.add(std::make_unique<C>(ID { "seqmode", 1 }, "Sequencer", juce::StringArray { "INT", "HOST", "OFF" }, 1));
+    for (auto [id, name] : { std::pair { "out_bd", "BD Output" }, std::pair { "out_sd", "SD Output" },
+                             std::pair { "out_rs", "RS Output" }, std::pair { "out_hh", "HH Output" } })
+        l.add(std::make_unique<C>(ID { id, 1 }, name, juce::StringArray { "MAIN", "OWN" }, 0));
     return l;
 }
 
 DefBoxProcessor::DefBoxProcessor()
-    : AudioProcessor(BusesProperties().withOutput("Output", juce::AudioChannelSet::stereo(), true)),
+    : AudioProcessor(BusesProperties()
+                         .withOutput("Main", juce::AudioChannelSet::stereo(), true)
+                         .withOutput("BD", juce::AudioChannelSet::stereo(), false) // extra outputs start disabled;
+                         .withOutput("SD", juce::AudioChannelSet::stereo(), false) // the DAW enables them
+                         .withOutput("RS", juce::AudioChannelSet::stereo(), false)
+                         .withOutput("HH", juce::AudioChannelSet::stereo(), false)),
       apvts(*this, nullptr, "DefBox55", createLayout())
 {
     pVolume = apvts.getRawParameterValue("volume");
@@ -34,12 +43,21 @@ DefBoxProcessor::DefBoxProcessor()
     pHihat = apvts.getRawParameterValue("hihat");
     pMode = apvts.getRawParameterValue("mode");
     pSound = apvts.getRawParameterValue("sound");
+    pSeqMode = apvts.getRawParameterValue("seqmode");
+    const char* ownIds[4] = { "out_bd", "out_sd", "out_rs", "out_hh" };
+    for (int v = 0; v < 4; ++v) pOwn[v] = apvts.getRawParameterValue(ownIds[v]);
 }
 
 bool DefBoxProcessor::isBusesLayoutSupported(const BusesLayout& layouts) const
 {
+    if (layouts.outputBuses.size() != 5) return false;
     const auto out = layouts.getMainOutputChannelSet();
-    return out == juce::AudioChannelSet::mono() || out == juce::AudioChannelSet::stereo();
+    if (out != juce::AudioChannelSet::mono() && out != juce::AudioChannelSet::stereo()) return false;
+    for (int b = 1; b < 5; ++b) {
+        const auto set = layouts.getChannelSet(false, b);
+        if (!set.isDisabled() && set != juce::AudioChannelSet::stereo()) return false;
+    }
+    return true;
 }
 
 void DefBoxProcessor::prepareToPlay(double sampleRate, int)
@@ -61,6 +79,8 @@ EngineParams DefBoxProcessor::readParams() const
     p.hihat = (HatMode)juce::jlimit(0, 2, (int)pHihat->load());
     p.writeMode = pMode->load() > 0.5f;
     p.sound = sounds[juce::jlimit(0, 3, (int)pSound->load())];
+    p.seqMode = (SeqMode)juce::jlimit(0, 2, (int)pSeqMode->load());
+    for (int v = 0; v < 4; ++v) p.own[v] = pOwn[v]->load() > 0.5f;
     return p;
 }
 
@@ -82,13 +102,36 @@ void DefBoxProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce::MidiB
     for (int k = pendingStart.exchange(0); k > 0; --k) engine.pressStart();
     for (int k = pendingStop.exchange(0); k > 0; --k) engine.pressStop();
 
-    float* out = buffer.getWritePointer(0);
-    engine.process(out, n, hits, nHits);
-    for (int ch = 1; ch < buffer.getNumChannels(); ++ch) buffer.copyFrom(ch, 0, out, n);
+    // The DAW's transport. Valid only when it reports tempo, position and play state.
+    HostTime host { false, false, 0.0, 0.0 };
+    if (auto* head = getPlayHead())
+        if (auto pos = head->getPosition()) {
+            const auto bpm = pos->getBpm();
+            const auto ppq = pos->getPpqPosition();
+            host = { bpm.hasValue() && ppq.hasValue(), pos->getIsPlaying(), ppq.orFallback(0.0), bpm.orFallback(0.0) };
+        }
+
+    // Main output plus whichever per-voice outputs the DAW has enabled (stereo; others nullptr).
+    buffer.clear();
+    auto mainBus = getBusBuffer(buffer, false, 0);
+    float* own[4] = {};
+    for (int v = 0; v < 4; ++v)
+        if (auto* bus = getBus(false, v + 1); bus != nullptr && bus->isEnabled() && bus->getNumberOfChannels() == 2)
+            own[v] = getBusBuffer(buffer, false, v + 1).getWritePointer(0);
+
+    engine.process(mainBus.getWritePointer(0), own, n, hits, nHits, &host);
+    for (int ch = 1; ch < mainBus.getNumChannels(); ++ch) mainBus.copyFrom(ch, 0, mainBus, 0, 0, n);
+    for (int v = 0; v < 4; ++v)
+        if (own[v] != nullptr) {
+            auto ob = getBusBuffer(buffer, false, v + 1);
+            ob.copyFrom(1, 0, ob, 0, 0, n);
+        }
 
     uiRunning = engine.seq.running();
     uiStep = engine.seq.running() || engine.seq.writeMode() ? engine.seq.currentStep() : -1;
     uiBeatLight = engine.seq.beatLight();
+    uiHostDriven = engine.hostDriven();
+    uiKeysActive = engine.seq.writeMode() || engine.keysRunSequencer();
 }
 
 void DefBoxProcessor::getStateInformation(juce::MemoryBlock& dest)
