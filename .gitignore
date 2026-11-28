@@ -3,3 +3,5 @@ build/
 .vs/
 .superpowers/
 __pycache__/
+dist/
+session_memory.json
