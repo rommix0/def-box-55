@@ -214,6 +214,131 @@ TEST(test_rhythm_switch_resets)
     }
 }
 
+// ---------------------------------------------------------------- Song-position sync
+namespace {
+constexpr double kSyncSr = 48000.0;
+double ppqPerSample(double bpm) { return bpm / 60.0 / kSyncSr; }
+
+// Runs processSynced from ppq0 for n samples in blocks, the way a host reports position:
+// each block's start = ppq0 + samplesSoFar * pps. Event times are samples from the start of the run.
+std::vector<AbsEvent> runSynced(Sequencer& s, double ppq0, double bpm, int n, int block = 512)
+{
+    std::vector<AbsEvent> out;
+    StepEvent buf[64];
+    const double pps = ppqPerSample(bpm);
+    for (int done = 0; done < n;) {
+        const int len = std::min(block, n - done);
+        const int k = s.processSynced(len, ppq0 + done * pps, pps, buf, 64);
+        for (int i = 0; i < k; ++i) out.push_back({(long long)done + buf[i].offset, buf[i]});
+        done += len;
+    }
+    return out;
+}
+
+Sequencer syncSeq(int rhythm, Variation v = Variation::A)
+{
+    Sequencer s;
+    s.setSampleRate(kSyncSr);
+    s.setRhythm(rhythm);
+    s.setVariation(v);
+    return s;
+}
+}
+
+TEST(test_sync_16th_boundaries)
+{
+    auto s = syncSeq(0);
+    auto ev = runSynced(s, 0.0, 120, 48000);
+    CHECK(ev.size() == 8, "8 sixteenths in one second at 120 BPM, got " + std::to_string(ev.size()));
+    for (size_t i = 0; i < ev.size(); ++i) CHECK(ev[i].at == (long long)i * 6000, "16th " + std::to_string(i));
+    if (ev.size() > 4) {
+        CHECK(ev[0].ev.tracks == (BD | AC), "step 1 = BD + accent");
+        CHECK(ev[4].ev.tracks == SD, "step 5 = SD");
+    }
+    CHECK(s.running(), "running while synced");
+}
+
+TEST(test_sync_triplets_12step)
+{
+    auto s = syncSeq(6);
+    CHECK(s.stepsPerQuarter() == 3, "12-step rhythms are triplets");
+    auto ev = runSynced(s, 0.0, 120, 56000);
+    CHECK(ev.size() == 7, "7 triplet steps in 56000 samples");
+    for (size_t i = 0; i < ev.size(); ++i) CHECK(ev[i].at == (long long)i * 8000, "triplet " + std::to_string(i));
+    if (ev.size() > 6) {
+        CHECK(ev[0].ev.tracks == (BD | AC), "step 1 = BD + accent");
+        CHECK(ev[6].ev.tracks == BD, "step 7 = BD");
+    }
+}
+
+TEST(test_sync_mid_step_start)
+{
+    auto s = syncSeq(0);
+    auto ev = runSynced(s, 1.1, 120, 12000);
+    CHECK(ev.size() == 2, "two steps after a mid-step start");
+    if (ev.size() == 2) {
+        CHECK(ev[0].at == 3600, "first step waits for ppq 1.25, got " + std::to_string(ev[0].at));
+        CHECK(ev[0].ev.tracks == 0, "that is step 6 of 1A (empty)");
+        CHECK(ev[1].at == 9600, "next step one 16th later");
+    }
+}
+
+TEST(test_sync_ab_by_pattern)
+{
+    auto s = syncSeq(0, Variation::AB);
+    auto ev = runSynced(s, 0.0, 120, 6000 * 33);
+    CHECK(ev.size() >= 33, "enough steps");
+    if (ev.size() >= 33) {
+        CHECK(ev[16].ev.tracks == (BD | AC), "k=16 plays 1B step 1");
+        CHECK(ev[26].ev.tracks == BD, "k=26 plays 1B step 11");
+        CHECK(ev[10].ev.tracks == 0, "k=10 plays 1A step 11 (empty)");
+        CHECK(ev[32].ev.tracks == (BD | AC), "k=32 is back on A");
+    }
+}
+
+TEST(test_sync_loop_jump_back)
+{
+    auto s = syncSeq(0);
+    auto first = runSynced(s, 0.0, 120, 48000);        // ppq 0 .. 2
+    auto second = runSynced(s, 1.0, 120, 24000);       // the DAW loops back to ppq 1
+    CHECK(!second.empty() && second[0].at == 0, "step fires at the loop point");
+    if (!second.empty()) CHECK(second[0].ev.tracks == SD, "loop point is step 5 (SD)");
+    for (auto* run : { &first, &second })
+        for (size_t i = 1; i < run->size(); ++i) CHECK((*run)[i].at - (*run)[i - 1].at >= 6000, "no burst");
+}
+
+TEST(test_sync_tempo_change)
+{
+    auto s = syncSeq(0);
+    auto a = runSynced(s, 0.0, 120, 9000);
+    CHECK(a.size() == 2 && a[1].at == 6000, "two steps at 120 BPM");
+    const double ppqNow = 9000 * ppqPerSample(120); // 0.375
+    auto b = runSynced(s, ppqNow, 240, 6000);
+    CHECK(!b.empty() && b[0].at == 1500, "next step on ppq 0.5 at the new tempo, got " + std::to_string(b.empty() ? -1 : b[0].at));
+    for (size_t i = 1; i < b.size(); ++i) CHECK(b[i].at - b[i - 1].at == 3000, "16ths at 240 BPM");
+}
+
+TEST(test_sync_write_mode_silent)
+{
+    auto s = syncSeq(0);
+    s.setWriteMode(true);
+    CHECK(runSynced(s, 0.0, 120, 48000).empty(), "write mode never plays");
+}
+
+TEST(test_sync_block_invariance)
+{
+    std::vector<std::vector<AbsEvent>> runs;
+    for (int block : { 1, 64, 1023 }) {
+        auto s = syncSeq(0, Variation::AB);
+        runs.push_back(runSynced(s, 0.37, 133, 200000, block));
+    }
+    for (size_t r = 1; r < runs.size(); ++r) {
+        CHECK(runs[r].size() == runs[0].size(), "same number of steps for every block size");
+        for (size_t i = 0; i < std::min(runs[r].size(), runs[0].size()); ++i)
+            CHECK(runs[r][i].at == runs[0][i].at && runs[r][i].ev.tracks == runs[0][i].ev.tracks, "same step times");
+    }
+}
+
 // ---------------------------------------------------------------- Voices
 #include "Voices.h"
 #include <filesystem>

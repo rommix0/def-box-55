@@ -34,7 +34,14 @@ public:
     // Play mode: advance the clock by numSamples, writing fired steps to out.
     int process(int numSamples, StepEvent* out, int maxOut);
 
+    // Song-position mode (host sync): steps fire where ppq crosses k / stepsPerQuarter(), counting
+    // k from song position 0. Step = k mod stepCount(); with AB the variation is (k div stepCount()) mod 2.
+    // A step that playback starts in the middle of is not played. Sets running; returns 0 in write mode.
+    // ppqPerSample = bpm / 60 / sampleRate.
+    int processSynced(int numSamples, double ppqStart, double ppqPerSample, StepEvent* out, int maxOut);
+
     int stepCount() const { return rhythm >= 6 ? 12 : 16; } // panel positions 7 and 8 are 12-step
+    int stepsPerQuarter() const { return rhythm >= 6 ? 3 : 4; } // 16ths, or eighth-note triplets
     int currentStep() const { return step; }
     // Tempo LED: lit on beat steps (every 4th, or 3rd in 12-step rhythms). Playing: the step that
     // last sounded. Write mode: the step about to be written.

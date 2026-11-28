@@ -71,6 +71,32 @@ void Sequencer::advance()
     }
 }
 
+int Sequencer::processSynced(int numSamples, double ppqStart, double ppqPerSample, StepEvent* out, int maxOut)
+{
+    if (isWriteMode || ppqPerSample <= 0.0) return 0;
+    isRunning = true;
+    const int spq = stepsPerQuarter(), len = stepCount();
+    // A step's sample is ceil(its fractional position - tolerance), so a step on a block edge lands
+    // in exactly one block whatever the block size.
+    auto offsetOf = [&](long long k) { return (int)std::ceil(((double)k / spq - ppqStart) / ppqPerSample - 1e-6); };
+    long long k = std::max(0LL, (long long)std::floor(ppqStart * spq));
+    int n = 0;
+    for (;; ++k) {
+        const int offset = offsetOf(k);
+        if (offset >= numSamples) break;
+        if (offset < 0) continue;
+        step = (int)(k % len);
+        varB = variation == Variation::AB ? (k / len) % 2 == 1 : variation == Variation::B;
+        if (n < maxOut) {
+            const bool hat = hatMode == HatMode::Sixteenth || (hatMode == HatMode::Eighth && step % 2 == 0);
+            out[n++] = {offset, (uint8_t)(mem[currentAddress()] & 0x0F), hat};
+        }
+        lastFired = step;
+        step = (step + 1) % len;
+    }
+    return n;
+}
+
 bool Sequencer::writePress(bool hit, Track sound)
 {
     if (!isWriteMode) return false;
