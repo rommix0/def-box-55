@@ -1,12 +1,14 @@
 #pragma once
 #include <juce_audio_processors/juce_audio_processors.h>
+#include <atomic>
+#include "Engine.h"
 
 class DefBoxProcessor : public juce::AudioProcessor
 {
 public:
     DefBoxProcessor();
 
-    void prepareToPlay(double, int) override {}
+    void prepareToPlay(double sampleRate, int) override;
     void releaseResources() override {}
     bool isBusesLayoutSupported(const BusesLayout&) const override;
     void processBlock(juce::AudioBuffer<float>&, juce::MidiBuffer&) override;
@@ -25,9 +27,30 @@ public:
     const juce::String getProgramName(int) override { return {}; }
     void changeProgramName(int, const juce::String&) override {}
 
-    void getStateInformation(juce::MemoryBlock&) override {}
-    void setStateInformation(const void*, int) override {}
+    void getStateInformation(juce::MemoryBlock&) override;
+    void setStateInformation(const void*, int) override;
+
+    // Panel interface (message thread).
+    void requestStart() { ++pendingStart; }
+    void requestStop() { ++pendingStop; }
+    std::atomic<int> uiStep { -1 }, uiStepCount { 16 };
+    std::atomic<bool> uiRunning { false };
+
+    juce::AudioProcessorValueTreeState apvts;
 
 private:
+    static juce::AudioProcessorValueTreeState::ParameterLayout createLayout();
+    defbox::EngineParams readParams() const;
+
+    defbox::Engine engine;
+    std::atomic<int> pendingStart { 0 }, pendingStop { 0 };
+    defbox::MidiHit hits[256];
+
+    std::atomic<float>* pVolume = nullptr; std::atomic<float>* pTone = nullptr;
+    std::atomic<float>* pAccent = nullptr; std::atomic<float>* pTempo = nullptr;
+    std::atomic<float>* pRhythm = nullptr; std::atomic<float>* pVariation = nullptr;
+    std::atomic<float>* pHihat = nullptr; std::atomic<float>* pMode = nullptr;
+    std::atomic<float>* pSound = nullptr;
+
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(DefBoxProcessor)
 };

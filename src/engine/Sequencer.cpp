@@ -107,4 +107,32 @@ void Sequencer::loadStarterPatterns()
     set(6, 0, {0, 6}, BD);       set(6, 0, {3, 9}, SD);       set(6, 0, {0}, AC);
 }
 
+std::string Sequencer::memToHex() const
+{
+    static const char* digits = "0123456789abcdef";
+    std::string hex;
+    hex.reserve(mem.size() * 2);
+    for (uint8_t b : mem) { hex += digits[b >> 4]; hex += digits[b & 0x0F]; }
+    return hex;
+}
+
+bool Sequencer::memFromHex(const std::string& hex)
+{
+    if (hex.size() != mem.size() * 2) return false;
+    auto nibble = [](char c) -> int {
+        if (c >= '0' && c <= '9') return c - '0';
+        if (c >= 'a' && c <= 'f') return c - 'a' + 10;
+        if (c >= 'A' && c <= 'F') return c - 'A' + 10;
+        return -1;
+    };
+    std::array<uint8_t, 256> parsed{};
+    for (size_t i = 0; i < parsed.size(); ++i) {
+        const int hi = nibble(hex[2 * i]), lo = nibble(hex[2 * i + 1]);
+        if (hi < 0 || lo < 0) return false;
+        parsed[i] = (uint8_t)((hi << 4 | lo) & 0x0F); // 4-bit RAM: only the low nibble exists
+    }
+    mem = parsed;
+    return true;
+}
+
 } // namespace defbox

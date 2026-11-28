@@ -1,6 +1,7 @@
 #pragma once
 #include <array>
 #include <cstdint>
+#include <string>
 
 namespace defbox {
 
@@ -41,6 +42,8 @@ public:
     int currentAddress() const { return rhythm << 5 | (varB ? 1 << 4 : 0) | step; }
 
     void loadStarterPatterns();
+    std::string memToHex() const;               // 512 hex characters
+    bool memFromHex(const std::string& hex);    // false (memory untouched) on bad input
 
     std::array<uint8_t, 256> mem{};
 

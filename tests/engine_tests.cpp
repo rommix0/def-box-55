@@ -464,6 +464,22 @@ TEST(test_block_size_invariance)
     CHECK(peakAbs(runs[0]) > 0.1f, "pattern actually played");
 }
 
+TEST(test_mem_hex_roundtrip)
+{
+    Sequencer a;
+    uint32_t r = 12345;
+    for (auto& m : a.mem) { r = r * 1664525u + 1013904223u; m = (uint8_t)((r >> 24) & 0x0F); }
+    const std::string hex = a.memToHex();
+    CHECK(hex.size() == 512, "512 hex characters");
+    Sequencer b;
+    CHECK(b.memFromHex(hex), "valid hex loads");
+    CHECK(a.mem == b.mem, "memory round-trips");
+    const auto before = b.mem;
+    CHECK(!b.memFromHex("zz"), "bad hex rejected");
+    CHECK(!b.memFromHex(std::string(512, 'g')), "bad digits rejected");
+    CHECK(b.mem == before, "memory unchanged after bad input");
+}
+
 int main(int argc, char** argv)
 {
     // engine_tests.exe lives in build/<Config>/; renders go to build/renders.
