@@ -150,14 +150,13 @@ DefBoxEditor::DefBoxEditor(DefBoxProcessor& p)
     logo = juce::Drawable::createFromImageData(BinaryData::defbox_logo_svg, BinaryData::defbox_logo_svgSize);
     if (logo != nullptr) logo->replaceColour(juce::Colour(0xff1a1a1a), kInk); // drawn near-black in the file
 
-    // Myrtle decal: black line art on an off-white disc, like a sticker. The SVG is large and
-    // detailed, so it is drawn once here (at 3x for sharp HiDPI) and the image reused in paint().
+    // Myrtle decal: the line art in the panel's white on a transparent background. The SVG is large
+    // and detailed, so it is drawn once here (at 3x for sharp HiDPI) and the image reused in paint().
     if (auto art = juce::Drawable::createFromImageData(BinaryData::myrtle_decal_svg, BinaryData::myrtle_decal_svgSize)) {
+        art->replaceColour(juce::Colours::black, kInk); // drawn black in the file
         constexpr int px = 120;
         decal = juce::Image(juce::Image::ARGB, px, px, true);
         juce::Graphics dg(decal);
-        dg.setColour(kInk);
-        dg.fillEllipse(juce::Rectangle<float>((float)px, (float)px).reduced(px * 0.09f)); // the art's circle is r = 1092/1200
         art->drawWithin(dg, juce::Rectangle<float>((float)px, (float)px), juce::RectanglePlacement::centred, 1.0f);
     }
 
