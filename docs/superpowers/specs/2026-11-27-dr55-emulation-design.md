@@ -7,7 +7,7 @@ Date: 2026-11-27. Status: approved 2026-11-27.
 | Field | Value |
 |-------|-------|
 | Product name | Def Box 55 |
-| Company | Def |
+| Company (vendor shown in DAWs) | rommix0 (was "Def"; safe to change, the plugin ID comes from the codes below) |
 | JUCE `PLUGIN_MANUFACTURER_CODE` | `DefB` |
 | JUCE `PLUGIN_CODE` | `Db55` |
 | Bundle ID | `com.defbox.defbox55` |

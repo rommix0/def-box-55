@@ -24,7 +24,7 @@ set_target_properties(engine_tests PROPERTIES RUNTIME_OUTPUT_DIRECTORY ${CMAKE_B
 juce_add_binary_data(DefBoxAssets SOURCES assets/defbox_logo.svg assets/myrtle_decal.svg)
 
 juce_add_plugin(DefBox55
-    COMPANY_NAME "Def"
+    COMPANY_NAME "rommix0"
     PRODUCT_NAME "Def Box 55"
     PLUGIN_MANUFACTURER_CODE DefB
     PLUGIN_CODE Db55
