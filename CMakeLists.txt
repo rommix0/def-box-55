@@ -1,0 +1,37 @@
+cmake_minimum_required(VERSION 3.22)
+project(DefBox55 VERSION 0.1.0 LANGUAGES C CXX)
+
+set(CMAKE_CXX_STANDARD 20)
+set(CMAKE_CXX_STANDARD_REQUIRED ON)
+
+include(FetchContent)
+FetchContent_Declare(JUCE
+    GIT_REPOSITORY https://github.com/juce-framework/JUCE.git
+    GIT_TAG 9.0.6
+    GIT_SHALLOW ON)
+FetchContent_MakeAvailable(JUCE)
+
+# Engine: plain C++, no JUCE. Shared by the app and the tests.
+file(GLOB ENGINE_SOURCES CONFIGURE_DEPENDS src/engine/*.cpp)
+add_library(defbox_engine STATIC ${ENGINE_SOURCES})
+target_include_directories(defbox_engine PUBLIC src/engine)
+
+add_executable(engine_tests tests/engine_tests.cpp)
+target_link_libraries(engine_tests PRIVATE defbox_engine)
+set_target_properties(engine_tests PROPERTIES RUNTIME_OUTPUT_DIRECTORY ${CMAKE_BINARY_DIR})
+
+juce_add_plugin(DefBox55
+    COMPANY_NAME "Def"
+    PRODUCT_NAME "Def Box 55"
+    PLUGIN_MANUFACTURER_CODE DefB
+    PLUGIN_CODE Db55
+    BUNDLE_ID com.defbox.defbox55
+    IS_SYNTH TRUE
+    NEEDS_MIDI_INPUT TRUE
+    FORMATS Standalone)
+
+target_sources(DefBox55 PRIVATE src/PluginProcessor.cpp src/PluginEditor.cpp)
+target_compile_definitions(DefBox55 PUBLIC JUCE_WEB_BROWSER=0 JUCE_USE_CURL=0 JUCE_VST3_CAN_REPLACE_VST2=0)
+target_link_libraries(DefBox55
+    PRIVATE juce::juce_audio_utils defbox_engine
+    PUBLIC juce::juce_recommended_config_flags juce::juce_recommended_warning_flags)
