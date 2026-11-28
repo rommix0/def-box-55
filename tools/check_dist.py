@@ -36,6 +36,14 @@ else:
         exe = f"{name}/Def Box 55.exe"
         if exe in files and open(built, "rb").read() != z.read(exe):
             problems.append("zipped exe differs from the current Release build")
+        # Both binaries must carry the C++ runtime inside (static CRT), so they run on a PC without
+        # the Visual C++ Redistributable. A dynamic build imports these DLLs by name.
+        for n in (exe, f"{name}/Def Box 55.vst3/Contents/x86_64-win/Def Box 55.vst3"):
+            if n in files:
+                data = z.read(n).lower()
+                for dll in (b"vcruntime140.dll", b"vcruntime140_1.dll", b"msvcp140.dll"):
+                    if dll in data:
+                        problems.append(f"{n.split('/')[-1]} needs {dll.decode()} (install-dependent C++ runtime)")
 if subprocess.run(["git", "check-ignore", "-q", "dist/" + name + ".zip"]).returncode != 0:
     problems.append("dist/ is not git-ignored")
 
