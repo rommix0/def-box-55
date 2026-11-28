@@ -231,10 +231,30 @@ void DefBoxEditor::paint(juce::Graphics& g)
     const juce::Rectangle<float> logoArea { 24.0f, 12.0f, 196.0f, 24.0f };
     if (logo != nullptr)
         logo->drawWithin(g, logoArea, juce::RectanglePlacement::xLeft | juce::RectanglePlacement::yTop, 1.0f);
+    // Model number: bold, slanted, orange, the same height as the logo, with the logo's speed-stripes
+    // cut through it at the same heights (measured from the SVG: 4 gaps, 3.7% of the height each).
+    if (logo != nullptr) {
+        const auto ink = logo->getDrawableBounds().transformedBy(
+            juce::RectanglePlacement(juce::RectanglePlacement::xLeft | juce::RectanglePlacement::yTop)
+                .getTransformToFit(logo->getDrawableBounds(), logoArea));
+        juce::GlyphArrangement glyphs;
+        glyphs.addLineOfText(juce::Font(juce::FontOptions(kFace, "Bold", 100.0f)), "55", 0.0f, 0.0f);
+        juce::Path num;
+        glyphs.createPath(num);
+        const auto nb = num.getBounds();
+        const float h = ink.getHeight(), slant = 0.24f;
+        num.applyTransform(juce::AffineTransform::translation(-nb.getX(), -nb.getY())
+                               .scaled(h / nb.getHeight())
+                               .followedBy(juce::AffineTransform::shear(-slant, 0.0f))
+                               .translated(ink.getRight() + 10.0f + slant * h, ink.getY()));
+        g.setColour(kOrange);
+        g.fillPath(num);
+        g.setColour(kPanel);
+        const auto nr = num.getBounds().expanded(2.0f, 0.0f);
+        for (float f : { 0.709f, 0.777f, 0.849f, 0.925f })
+            g.fillRect(juce::Rectangle<float>(nr.getX(), ink.getY() + f * h, nr.getWidth(), 0.037f * h));
+    }
     g.setColour(kOrange);
-    g.setFont(juce::Font(juce::FontOptions(kFace, "Bold", 22.0f)));
-    g.drawText("55", juce::Rectangle<float>(logoArea.getRight() + 6.0f, logoArea.getY(), 40.0f, logoArea.getHeight()),
-               juce::Justification::centredLeft);
     g.fillRect(24.0f, logoArea.getBottom() + 10.0f, 244.0f, 2.0f); // 10 px of padding below the logo
 
     // Section dividers.
