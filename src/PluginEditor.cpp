@@ -225,10 +225,10 @@ void DefBoxEditor::paint(juce::Graphics& g)
 {
     g.fillAll(kBody);
     g.setColour(kPanel);
-    g.fillRoundedRectangle(getLocalBounds().toFloat().reduced(10.0f), 8.0f);
+    g.fillRoundedRectangle(getLocalBounds().toFloat().reduced(10.0f).withTop(4.0f), 8.0f); // slim top border: room for the logo
 
     // Logo, the model number beside it, then the orange rule with clear space under the logo.
-    const juce::Rectangle<float> logoArea { 24.0f, 12.0f, 196.0f, 24.0f };
+    const juce::Rectangle<float> logoArea { 24.0f, 9.0f, 196.0f, 24.0f };
     if (logo != nullptr)
         logo->drawWithin(g, logoArea, juce::RectanglePlacement::xLeft | juce::RectanglePlacement::yTop, 1.0f);
     // Model number: bold, slanted, orange, the same height as the logo, with the logo's speed-stripes
@@ -255,7 +255,7 @@ void DefBoxEditor::paint(juce::Graphics& g)
             g.fillRect(juce::Rectangle<float>(nr.getX(), ink.getY() + f * h, nr.getWidth(), 0.037f * h));
     }
     g.setColour(kOrange);
-    g.fillRect(24.0f, logoArea.getBottom() + 10.0f, 244.0f, 2.0f); // 10 px of padding below the logo
+    g.fillRect(24.0f, logoArea.getBottom() + 8.0f, 244.0f, 2.0f); // 8 px of padding below the logo
 
     // Section dividers.
     g.setColour(kDim.withAlpha(0.35f));

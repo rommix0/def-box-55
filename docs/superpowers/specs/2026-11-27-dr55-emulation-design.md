@@ -284,8 +284,8 @@ The keyboard gets shortcuts: Space = START, Enter = STOP.
   - Knobs have tick scales and red pointers; a line separates Volume/Tempo from Tone/Accent.
   - MODE is the one control printed in orange, as on the unit.
   - Logo: the user's DEF BOX wordmark (assets/defbox_logo.svg), compiled into the program as
-    binary data and recoloured from its near-black fill to the panel's off-white, with 10 px of
-    clear space below it before the orange rule. Beside it, the model number "55" in bold slanted
+    binary data and recoloured from its near-black fill to the panel's off-white, with 8 px of
+    clear space below it before the orange rule (panel top border slimmed to 4 px to fit). Beside it, the model number "55" in bold slanted
     orange, the logo's height, with the logo's four speed-stripes cut through it at the same heights
     (chosen from four styles).
   - Font: Bahnschrift (DIN-style, ships with Windows 10+). A macOS or VST build should embed an
