@@ -1,6 +1,7 @@
 ![](docs/images/panel.png)
 
 # Def Box 55
+<a href="https://newvsts.com/plugins/rommix0-def-box-55/"><img src="https://newvsts.com/badge/rommix0-def-box-55.svg" width="240" height="64" alt="Listed on NewVSTs"></a>
 
 An analog-style rhythm machine for Windows and Linux, as a standalone app and a VST3 instrument. It is inspired by the **Boss DR-55 Dr. Rhythm** (1979). The four voices are circuit-based models built from the original's service-manual schematics, then tuned against recordings of a real unit and by ear.
 
